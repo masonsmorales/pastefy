@@ -29,9 +29,19 @@ services:
        DATABASE_HOST: db
        DATABASE_PORT: 3306
        SERVER_NAME: "http://localhost:9999"
-       # There is INTERAAPPS, GOOGLE, GITHUB, DISCORD, TWITCH
+       # There is INTERAAPPS, GOOGLE, MICROSOFT, GITHUB, DISCORD, TWITCH
        OAUTH2_PROVIDER_CLIENT_ID:
        OAUTH2_PROVIDER_CLIENT_SECRET:
+       # Google / Microsoft sign-in (see README "Google sign-in" and "Microsoft sign-in")
+       # OAUTH2_GOOGLE_CLIENT_ID:
+       # OAUTH2_GOOGLE_CLIENT_SECRET:
+       # OAUTH2_MICROSOFT_CLIENT_ID:
+       # OAUTH2_MICROSOFT_CLIENT_SECRET:
+       # OAUTH2_MICROSOFT_TENANT: consumers
+       # Local login with a default admin (see README "Local login and the default admin")
+       PASTEFY_LOCAL_AUTH: "true"
+       # PASTEFY_LOCAL_ADMIN_USERNAME: admin
+       # PASTEFY_LOCAL_ADMIN_PASSWORD:
 
 volumes:
   dbvol:

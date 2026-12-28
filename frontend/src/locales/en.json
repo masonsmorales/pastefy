@@ -65,7 +65,21 @@
     "awaitingMessage": "Hello {{name}}, please wait until an admin activates your account.",
     "blockedMessage": "Hello {{name}}, you have been blocked.",
     "logoutConfirm": "Are you sure you want to log out?",
-    "password": "Password"
+    "password": "Password",
+    "local": {
+      "username": "Username",
+      "signIn": "Sign in",
+      "failed": "Sign-in failed ({{status}})",
+      "changeTitle": "Change your password",
+      "changeRequired": "For security, set a new password before you continue. Use at least {{min}} characters.",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password",
+      "changeSubmit": "Change password",
+      "tooShort": "The new password must be at least {{min}} characters",
+      "mismatch": "The new passwords don't match",
+      "changeFailed": "Could not change the password"
+    }
   },
   "paste": {
     "myPastes": "My Pastes",
@@ -107,7 +121,8 @@
     "showCode": "show code",
     "showPreview": "show preview",
     "viewOnPastefy": "view on Pastefy",
-    "openInEditor": "open in paste editor"
+    "openInEditor": "open in paste editor",
+    "deleteFailed": "Could not delete the paste"
   },
   "comments": {
     "title": "Comments",

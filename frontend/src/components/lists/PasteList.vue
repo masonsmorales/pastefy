@@ -68,7 +68,12 @@ watch(
   <LoadingContainer v-else-if="isLoading" />
   <section v-else-if="pastes" class="mx-auto w-full max-w-[1200px] space-y-5">
     <div v-if="pastes.length" class="flex flex-col gap-4">
-      <PasteCard v-for="paste of pastes" :paste :key="paste.id" />
+      <PasteCard
+        v-for="paste of pastes"
+        :paste
+        :key="paste.id"
+        @deleted="(id) => (pastes = pastes!.filter((p) => p.id !== id))"
+      />
     </div>
     <div
       v-else

@@ -6,6 +6,7 @@ import de.interaapps.pastefy.ai.PasteAI;
 import de.interaapps.pastefy.ai.PasteAIInfoService;
 import de.interaapps.pastefy.analytics.AnalyticsService;
 import de.interaapps.pastefy.auth.*;
+import de.interaapps.pastefy.auth.local.LocalAuth;
 import de.interaapps.pastefy.auth.strategies.oauth2.OAuth2Strategy;
 import de.interaapps.pastefy.auth.strategies.oauth2.providers.*;
 import de.interaapps.pastefy.cli.PastefyCLI;
@@ -82,6 +83,8 @@ public class Pastefy {
     private boolean loginRequiredForRead = false;
     private boolean loginRequiredForCreate = false;
     private boolean publicPastesEnabled = false;
+    private boolean localAuthEnabled = false;
+    private final LocalAuth localAuth = new LocalAuth();
 
     private ElasticsearchClient elasticsearchClient;
     private MinioClient minioClient;
@@ -183,6 +186,13 @@ public class Pastefy {
                 .map("OAUTH2_GOOGLE_CLIENT_SECRET", "oauth2.google.secret")
                 .map("OAUTH2_DISCORD_CLIENT_ID", "oauth2.discord.id")
                 .map("OAUTH2_DISCORD_CLIENT_SECRET", "oauth2.discord.secret")
+                .map("OAUTH2_MICROSOFT_CLIENT_ID", "oauth2.microsoft.id")
+                .map("OAUTH2_MICROSOFT_CLIENT_SECRET", "oauth2.microsoft.secret")
+                .map("OAUTH2_MICROSOFT_TENANT", "oauth2.microsoft.tenant")
+
+                .map("PASTEFY_LOCAL_AUTH", "pastefy.localauth")
+                .map("PASTEFY_LOCAL_ADMIN_USERNAME", "pastefy.localauth.admin.username")
+                .map("PASTEFY_LOCAL_ADMIN_PASSWORD", "pastefy.localauth.admin.password")
 
                 .map("OAUTH2_OIDC_CLIENT_ID", "oauth2.oidc.id")
                 .map("OAUTH2_OIDC_CLIENT_SECRET", "oauth2.oidc.secret")
@@ -278,6 +288,7 @@ public class Pastefy {
         loginRequiredForCreate = loginRequired || config.get("pastefy.loginrequired.create", "false").toLowerCase(Locale.ROOT).equals("true");
         loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
+        localAuthEnabled = config.get("pastefy.localauth", "true").toLowerCase(Locale.ROOT).equals("true");
     }
 
     protected void initPlugins() {
@@ -411,6 +422,8 @@ public class Pastefy {
             oAuth2Strategy.use("interaapps", new InteraAppsOAuth2Provider(getConfig().get("oauth2.interaapps.id"), getConfig().get("oauth2.interaapps.secret")).setScopes("user:read", "contacts.accepted:read"));
         if (!getConfig().get("oauth2.google.id", "NONE").equalsIgnoreCase("NONE"))
             oAuth2Strategy.use("google", new GoogleOAuth2Provider(getConfig().get("oauth2.google.id"), getConfig().get("oauth2.google.secret")));
+        if (!getConfig().get("oauth2.microsoft.id", "NONE").equalsIgnoreCase("NONE"))
+            oAuth2Strategy.use("microsoft", new MicrosoftOAuth2Provider(getConfig().get("oauth2.microsoft.id"), getConfig().get("oauth2.microsoft.secret"), getConfig().get("oauth2.microsoft.tenant", "consumers")));
         if (!getConfig().get("oauth2.discord.id", "NONE").equalsIgnoreCase("NONE"))
             oAuth2Strategy.use("discord", new DiscordOAuth2Provider(getConfig().get("oauth2.discord.id"), getConfig().get("oauth2.discord.secret")));
         if (!getConfig().get("oauth2.github.id", "NONE").equalsIgnoreCase("NONE"))
@@ -478,6 +491,17 @@ public class Pastefy {
             return null;
         });
 
+        httpRouter.middleware("local-auth-enabled", exchange -> {
+            if (!localAuthEnabled)
+                throw new FeatureDisabledException();
+            return null;
+        });
+
+        if (localAuthEnabled) {
+            System.out.println("ADDED local as auth provider");
+            LocalAuth.ensureDefaultAdmin(config.get("pastefy.localauth.admin.username", "admin"), config.get("pastefy.localauth.admin.password", ""));
+        }
+
         httpRouter.middleware("public-pastes-endpoint", exchange -> {
             if (!publicPastesEnabled)
                 throw new FeatureDisabledException();
@@ -514,8 +538,13 @@ public class Pastefy {
 
             if (accessToken != null) {
                 AuthKey authKey = Repo.get(AuthKey.class).where("key", accessToken).first();
-                if (!oAuth2Strategy.getProviders().isEmpty() && authKey != null) {
+                if ((!oAuth2Strategy.getProviders().isEmpty() || localAuthEnabled) && authKey != null) {
                     User user = Repo.get(User.class).get(authKey.userId);
+
+                    // A local account that still has to change its password is only recognised
+                    // by the endpoints needed to do that; everywhere else it acts as signed out.
+                    if (user != null && user.isPasswordChangeRequired() && !isAllowedDuringPasswordChange(exchange))
+                        user = null;
 
                     if (user != null) {
                         exchange.attrib("loggedIn", true);
@@ -638,6 +667,26 @@ public class Pastefy {
 
     public OAuth2Strategy getOAuth2Strategy() {
         return oAuth2Strategy;
+    }
+
+    private static boolean isAllowedDuringPasswordChange(org.javawebstack.http.router.Exchange exchange) {
+        String path = exchange.getPath();
+        switch (exchange.getMethod()) {
+            case GET:
+                return "/api/v2/user".equals(path) || "/api/v2/user/".equals(path);
+            case POST:
+                return "/api/v2/auth/local/password".equals(path);
+            default:
+                return false;
+        }
+    }
+
+    public LocalAuth getLocalAuth() {
+        return localAuth;
+    }
+
+    public boolean isLocalAuthEnabled() {
+        return localAuthEnabled;
     }
 
     public Config getConfig() {

@@ -16,6 +16,8 @@ public class UserResponse {
     public String profilePicture;
     public String authType;
     public List<String> authTypes = new ArrayList<>(Pastefy.getInstance().getOAuth2Strategy().getProviders().keySet());
+    public boolean localAuthEnabled = Pastefy.getInstance().isLocalAuthEnabled();
+    public boolean passwordChangeRequired = false;
     public User.Type type;
 
     public UserResponse(User user) {
@@ -32,5 +34,6 @@ public class UserResponse {
         loggedIn = true;
 
         type = user.type == null ? User.Type.USER : user.type;
+        passwordChangeRequired = user.isPasswordChangeRequired();
     }
 }

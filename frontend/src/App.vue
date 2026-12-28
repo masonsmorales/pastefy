@@ -4,12 +4,14 @@ import Button from 'primevue/button'
 import ConfirmDialog from 'primevue/confirmdialog'
 import Dialog from 'primevue/dialog'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
+import ChangePasswordModal from '@/components/modals/ChangePasswordModal.vue'
 
 const currentUserStore = useCurrentUserStore()
 </script>
 
 <template>
   <router-view />
+  <ChangePasswordModal />
   <Toast />
   <ConfirmDialog>
     <template #container="{ message, acceptCallback, rejectCallback }">

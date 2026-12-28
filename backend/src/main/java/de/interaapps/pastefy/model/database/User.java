@@ -10,6 +10,7 @@ import de.interaapps.pastefy.model.database.algorithm.PublicPasteEngagement;
 import de.interaapps.pastefy.model.elastic.ElasticPaste;
 import de.interaapps.pastefy.model.elastic.ElasticStars;
 import de.interaapps.pastefy.model.responses.folder.FolderResponse;
+import org.javawebstack.abstractdata.mapper.annotation.MapperOptions;
 import org.javawebstack.orm.Model;
 import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.annotation.*;
@@ -55,6 +56,15 @@ public class User extends Model {
     @Filterable
     @Searchable
     public Type type = Type.USER;
+
+    /** Argon2id hash for local accounts; never serialized into API responses. */
+    @Column(size = 255)
+    @MapperOptions(hidden = true)
+    public String passwordHash;
+
+    /** Local accounts: the user must set a new password before doing anything else. */
+    @Column
+    public Boolean passwordChangeRequired = false;
 
     @Column
     public Timestamp createdAt;
@@ -146,7 +156,9 @@ public class User extends Model {
         GITHUB(GitHubOAuth2Provider.class, "github"),
         TWITCH(TwitchOAuth2Provider.class, "twitch"),
         OIDC(CustomOAuth2Provider.class, "oidc"),
-        DISCORD(DiscordOAuth2Provider.class, "discord");
+        DISCORD(DiscordOAuth2Provider.class, "discord"),
+        MICROSOFT(MicrosoftOAuth2Provider.class, "microsoft"),
+        LOCAL(null, "local");
 
         private Class<? extends OAuth2Provider> oauth2Service;
         private String name;
@@ -211,6 +223,10 @@ public class User extends Model {
 
     public boolean isAdmin() {
         return type == Type.ADMIN;
+    }
+
+    public boolean isPasswordChangeRequired() {
+        return authProvider == AuthenticationProvider.LOCAL && Boolean.TRUE.equals(passwordChangeRequired);
     }
 
 

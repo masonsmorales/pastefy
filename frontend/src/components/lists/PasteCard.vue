@@ -5,6 +5,11 @@ import { computed } from 'vue'
 import CSVViewer from '@/components/previews/CSVViewer.vue'
 import { useConfig } from '@/composables/config.ts'
 import { getIconByFileName } from '@/utils/lang-information.ts'
+import { useCurrentUserStore } from '@/stores/current-user.ts'
+import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
+import { useTranslation } from 'i18next-vue'
+import { client } from '@/main.ts'
 
 const props = defineProps<{
   paste: Paste
@@ -46,6 +51,30 @@ const getCopyContents = async () => {
 }
 
 const icon = computed(() => getIconByFileName(props.paste.title))
+
+// Admins can delete any paste straight from a list (the server enforces the admin check)
+const emit = defineEmits<{ deleted: [id: string] }>()
+const currentUser = useCurrentUserStore()
+const isAdmin = computed(() => currentUser.user?.type === 'ADMIN')
+const confirm = useConfirm()
+const toast = useToast()
+const { t } = useTranslation()
+const deletePaste = () => {
+  const id = props.paste.id
+  if (!id) return
+  confirm.require({
+    message: t('paste.deleteConfirm'),
+    header: t('paste.deleteTitle'),
+    accept: async () => {
+      try {
+        await client.delete(`/api/v2/paste/${id}`)
+        emit('deleted', id)
+      } catch {
+        toast.add({ severity: 'error', summary: t('paste.deleteFailed'), life: 4000 })
+      }
+    },
+  })
+}
 </script>
 <template>
   <router-link
@@ -108,6 +137,16 @@ const icon = computed(() => getIconByFileName(props.paste.title))
     </div>
 
     <div class="absolute right-0 bottom-0 m-1 flex items-center gap-2">
+      <button
+        v-if="isAdmin"
+        type="button"
+        class="flex h-[1.4rem] w-[1.4rem] cursor-pointer items-center justify-center rounded-md border border-black/10 bg-black/5 text-red-600 backdrop-blur-2xl hover:bg-red-500/20 dark:text-red-400"
+        v-tooltip.bottom="{ value: $t('common.delete'), showDelay: 500 }"
+        :aria-label="$t('common.delete')"
+        @click.prevent.stop="deletePaste"
+      >
+        <i class="ti ti-trash" />
+      </button>
       <span
         v-if="paste.tags?.includes('codebox')"
         class="flex items-center gap-1 rounded-md border border-black/10 bg-black/5 px-1.5 backdrop-blur-2xl"

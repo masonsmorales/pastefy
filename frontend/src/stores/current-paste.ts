@@ -10,7 +10,7 @@ export const useCurrentPasteStore = defineStore('current-paste', () => {
   const config = useConfig()
   const title = ref('')
   const contents = ref('')
-  const visibility = ref<PasteVisibility>(config.value.defaultVisibility || 'UNLISTED')
+  const visibility = ref<PasteVisibility>(config.value.defaultVisibility || 'PUBLIC')
 
   const currentId = ref<string | undefined>(undefined)
   const expiresAt = ref<string | undefined>(undefined)
@@ -128,6 +128,26 @@ export const useCurrentPasteStore = defineStore('current-paste', () => {
     return paste
   }
 
+  // Expiry is sent as a UTC "yyyy-MM-dd HH:mm:ss.SSS" string, same format the date picker produces.
+  function defaultExpiry() {
+    return new Date(Date.now() + 24 * 60 * 60 * 1000)
+      .toISOString()
+      .replace('T', ' ')
+      .replace('Z', '')
+  }
+
+  // When "Expires" is turned on and no date is set yet, prefill 24 hours from now.
+  watch(expiresAtEnabled, (enabled) => {
+    if (enabled && !expiresAt.value) expiresAt.value = defaultExpiry()
+  })
+
+  // Encrypted pastes can't be public (the UI hides that option), so fall back to unlisted.
+  watch([encrypted, password, visibility], () => {
+    if ((encrypted.value || password.value) && visibility.value === 'PUBLIC') {
+      visibility.value = 'UNLISTED'
+    }
+  })
+
   watch(contents, (newContents) => {
     if (currentMultiPasteIndex.value !== undefined) {
       multiPastes.value[currentMultiPasteIndex.value].contents = newContents
@@ -141,12 +161,12 @@ export const useCurrentPasteStore = defineStore('current-paste', () => {
     currentMultiPasteIndex.value = undefined
     encrypted.value = appInfo.appInfo?.encryption_is_default || false
     password.value = ''
-    visibility.value = config.value.defaultVisibility || 'UNLISTED'
+    visibility.value = config.value.defaultVisibility || 'PUBLIC'
     currentId.value = undefined
     tags.value = []
     forkedFrom.value = undefined
     folder.value = undefined
-    expiresAt.value = undefined
+    expiresAt.value = expiresAtEnabled.value ? defaultExpiry() : undefined
   }
 
   return {

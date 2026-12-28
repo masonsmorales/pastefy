@@ -47,10 +47,10 @@ await client.createPaste({
           <h1 class="text-3xl font-bold">{{ $t('views.homeView.pastefy') }}</h1>
 
           <Button
-            v-if="!currentUserStore.user && currentUserStore.authTypes?.[0]"
-            @click="currentUserStore.authTypes?.length > 1 ? (loginModalVisible = true) : null"
-            :as="currentUserStore.authTypes?.length === 1 ? 'a' : 'button'"
-            :href="`/api/v2/auth/oauth2/${currentUserStore.authTypes[0]}`"
+            v-if="!currentUserStore.user && currentUserStore.canLogin"
+            @click="currentUserStore.directLoginUrl ? null : (loginModalVisible = true)"
+            :as="currentUserStore.directLoginUrl ? 'a' : 'button'"
+            :href="currentUserStore.directLoginUrl"
             icon="ti ti-user text-lg"
             severity="contrast"
             :label="$t('auth.login')"

@@ -8,6 +8,8 @@ export type User = {
   profile_picture: string
   auth_type: string
   auth_types: string[]
+  local_auth_enabled: boolean
+  password_change_required: boolean
   type: UserType
 }
 export type PublicUser = {

@@ -18,7 +18,11 @@ public class OAuth2Callback implements OAuth2Strategy.HttpCallbackHandler {
         if (user == null) {
             user = new de.interaapps.pastefy.model.database.User();
             int i = 1;
-            final String uniqueName = profile.getName().replaceAll("[^a-zA-Z0-9]", "");
+            String baseName = profile.getName() == null ? "" : profile.getName().replaceAll("[^a-zA-Z0-9]", "");
+            // Names with no ASCII letters/digits (or very long ones) would give an empty or oversized unique name
+            if (baseName.isEmpty()) baseName = "user";
+            if (baseName.length() > 28) baseName = baseName.substring(0, 28);
+            final String uniqueName = baseName;
             user.uniqueName = uniqueName;
             while (Repo.get(de.interaapps.pastefy.model.database.User.class).where("uniqueName", user.uniqueName).first() != null) {
                 user.uniqueName = uniqueName + i++;

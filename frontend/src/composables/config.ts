@@ -20,7 +20,7 @@ export function useConfig() {
       sideBarShown: window.innerWidth > 1024,
       theme: 'system',
       animations: !prefersReducedMotion.matches,
-      defaultVisibility: 'UNLISTED',
+      defaultVisibility: 'PUBLIC',
       language: 'browser',
     },
     localStorage,
