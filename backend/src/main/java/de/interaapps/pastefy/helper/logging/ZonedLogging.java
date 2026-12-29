@@ -40,8 +40,9 @@ public final class ZonedLogging {
         String configured = System.getenv("PASTEFY_LOG_TIMEZONE");
         boolean badZone = false;
         if (configured != null && !configured.isBlank()) {
-            if (de.interaapps.pastefy.helper.time.TimeFormat.isValidZone(configured.trim()))
-                zone = ZoneId.of(configured.trim());
+            String name = de.interaapps.pastefy.helper.config.ConfigValidator.unquote(configured.trim()).trim();
+            if (de.interaapps.pastefy.helper.time.TimeFormat.isValidZone(name))
+                zone = ZoneId.of(name);
             else
                 badZone = true;
         }
@@ -59,7 +60,8 @@ public final class ZonedLogging {
         root.addHandler(handler);
 
         if (badZone)
-            System.err.println("PASTEFY_LOG_TIMEZONE '" + configured + "' is not an IANA time zone name. Logging in " + zone + ".");
+            System.err.println("CONFIG ERROR: PASTEFY_LOG_TIMEZONE=\"" + configured.trim().replaceAll("\\p{Cntrl}", "?")
+                    + "\" isn't valid (expected an IANA time zone name such as America/Los_Angeles). Using the default instead: the server's time zone (" + zone + ").");
     }
 
     public static ZoneId zone() {

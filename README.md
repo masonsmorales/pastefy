@@ -257,6 +257,169 @@ Using intelliJ? Look at [Develop](#Develop)
 
 ## Configuration
 See [Configuration](https://docs.pastefy.app/self-hosting/configuration.html) for all options.
+
+### Environment variables
+
+Each setting can be an environment variable or a line in a `.env` file in the working directory. The defaults below are the values the code uses when a variable isn't set.
+
+On start, Pastefy checks every setting with a fixed form (true/false, numbers, sizes, choices, URLs). A value it doesn't accept is logged as an error that names the variable, for example `CONFIG ERROR: PASTEFY_PUBLIC_PASTES="maybe" isn't valid (expected true or false). Using the default instead: true.`, and the default is used, so the server keeps running. The exception is `DATABASE_DRIVER`, whose default `none` stops the server. Before a value is checked, spaces and one pair of surrounding quotes (`"..."` or `'...'`) are removed, so `PASTEFY_ANONYMOUS_TAG_EDITING="true"` in `.env` works. An empty value counts as unset. Free text (names, paths, passwords, keys and other secrets) isn't checked or changed, and secret values never appear in the log.
+
+**Server**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `HTTP_SERVER_PORT` | `80` | 1 to 65535 |
+| `SERVER_NAME` | `http://localhost` | the public origin as an `http://` or `https://` URL, no trailing slash |
+| `HTTP_SERVER_CORS` | not set (no CORS header) | an origin, or `*` |
+| `HTTP_SERVER_TMP` | not set (the system's temporary folder) | a folder for multipart uploads |
+| `HTTP_SERVER_MIN_THREADS` | `8` | a whole number of at least 1 |
+| `HTTP_SERVER_MIN_MAXTHREADS` | CPU count × `HTTP_SERVER_MIN_MAXTHREADS_CPU_MULTIPLIER` | a whole number of at least 1 |
+| `HTTP_SERVER_MIN_MAXTHREADS_CPU_MULTIPLIER` | `4` | a whole number of at least 1 |
+| `PASTEFY_LOG_TIMEZONE` | the server's time zone | an IANA name such as `America/Los_Angeles`; only as a real environment variable, not in `.env` |
+| `PASTEFY_DEV` | `false` | `true` or `false` |
+
+The three `HTTP_SERVER_MIN_*` variables are read before settings are loaded, so they currently have no effect and the defaults always apply. This is upstream behavior.
+
+**Database**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `DATABASE_DRIVER` | `none` (the server won't start) | `mysql` or `sqlite` |
+| `DATABASE_HOST` | `localhost` | host name |
+| `DATABASE_PORT` | `3306` | 1 to 65535 |
+| `DATABASE_NAME` | `app` | database name |
+| `DATABASE_USER` | `root` | user name |
+| `DATABASE_PASSWORD` | empty | password |
+| `DATABASE_FILE` | `sb.sqlite` | SQLite file path |
+| `DATABASE_POOL_MIN` | `20` | a whole number of at least 1 |
+| `DATABASE_POOL_MAX` | `50` | a whole number of at least 1 |
+| `DATABASE_CUSTOMPARAMS_CACHE_PREP_STMTS`, `..._USE_SERVER_PREP_STMTS`, `..._CACHE_RESULT_SET_METADATA`, `..._CACHE_SERVER_CONFIGURATION`, `..._MAINTAIN_TIME_STATS` | not set (the MySQL driver's default) | `true` or `false` |
+| `DATABASE_CUSTOMPARAMS_PREP_STMT_CACHE_SIZE`, `..._PREP_STMT_CACHE_SQL_LIMIT` | not set (the MySQL driver's default) | a whole number of at least 0 |
+| `PASTEFY_AUTOMIGRATE` | `true` | `true` or `false` |
+
+**Sign-in and sessions**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `OAUTH2_INTERAAPPS_CLIENT_ID`, `OAUTH2_GITHUB_CLIENT_ID`, `OAUTH2_GOOGLE_CLIENT_ID`, `OAUTH2_MICROSOFT_CLIENT_ID`, `OAUTH2_DISCORD_CLIENT_ID`, `OAUTH2_TWITCH_CLIENT_ID`, `OAUTH2_OIDC_CLIENT_ID` | `NONE` (provider off) | the provider's client ID |
+| `OAUTH2_*_CLIENT_SECRET` (same providers) | not set | the provider's client secret |
+| `OAUTH2_MICROSOFT_TENANT` | `consumers` | `consumers`, `common`, `organizations`, a tenant ID or a domain |
+| `OAUTH2_OIDC_AUTH_ENDPOINT`, `OAUTH2_OIDC_TOKEN_ENDPOINT`, `OAUTH2_OIDC_USERINFO_ENDPOINT` | not set | `http://` or `https://` URLs |
+| `PASTEFY_LOCAL_AUTH` | `true` | `true` or `false` |
+| `PASTEFY_LOCAL_REGISTRATION` | `true` | `true` or `false` |
+| `PASTEFY_LOCAL_ADMIN_USERNAME` | `admin` | user name |
+| `PASTEFY_LOCAL_ADMIN_PASSWORD` | not set (a random password is written to the file below) | up to 256 characters |
+| `PASTEFY_LOCAL_ADMIN_PASSWORD_FILE` | `admin-initial-password` | file path |
+| `PASTEFY_GRANT_ACCESS_REQUIRED` | `false` | `true` or `false` |
+| `PASTEFY_SESSION_IDLE_MINUTES` | `480` (8 hours) | a whole number of at least 1 |
+| `PASTEFY_SESSION_MAX_HOURS` | `12` | a whole number of at least 1 |
+| `PASTEFY_REMEMBER_ME_DAYS` | `30` | a whole number of at least 1 |
+
+**Pastes and access**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `PASTEFY_LOGIN_REQUIRED` | `false` | `true` or `false` |
+| `PASTEFY_LOGIN_REQUIRED_CREATE` | `false` | `true` or `false` |
+| `PASTEFY_LOGIN_REQUIRED_READ` | `false` | `true` or `false` |
+| `PASTEFY_PUBLIC_PASTES` | `true` | `true` or `false` |
+| `PASTEFY_LIST_PASTES` | `false` | `true` or `false` |
+| `PASTEFY_PUBLIC_STATS` | `false` | `true` or `false` |
+| `PASTEFY_ANONYMOUS_TAG_EDITING` | `false` | `true` or `false` |
+| `PASTEFY_ENCRYPTION_DEFAULT` | `false` | `true` or `false` |
+| `PASTEFY_PAGINATION_PAGE_LIMIT` | `50` (the page size when a request gives none; when set, it also caps `page_limit`) | a whole number of at least 1 |
+| `PASTEFY_UPLOAD_MAX_SIZE` | `10MB` | a size such as `10MB`, `512KB`, `1GB` or a number of bytes; `0` turns uploads off |
+| `PASTEFY_UPLOAD_DIR` | `uploads` | folder path |
+| `RATELIMITER_MILLIS` | not set (rate limiting off) | a whole number of at least 1 |
+| `RATELIMITER_LIMIT` | `5` | a whole number of at least 1 |
+
+**Appearance and link previews**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `PASTEFY_INFO_CUSTOM_NAME` | not set | text |
+| `PASTEFY_INFO_CUSTOM_LOGO` | not set | image URL |
+| `PASTEFY_INFO_CUSTOM_FOOTER` | empty | `Label=URL` pairs separated by commas |
+| `PASTEFY_CUSTOM_HEADER` | empty | HTML |
+| `PASTEFY_CUSTOM_BODY` | empty | HTML |
+| `PASTEFY_META_TAGS` | `false` | `true` or `false` |
+| `PASTEFY_META_TAGS_PREVIEW_LENGTH` | `4096` | a whole number of at least 0 |
+
+**Email (password reset)**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `SMTP_HOST` | empty (reset off) | host name |
+| `SMTP_PORT` | `587`, or `465` when `SMTP_SECURITY` is `ssl` | 1 to 65535 |
+| `SMTP_SECURITY` | `starttls` | `starttls`, `ssl` or `none` |
+| `SMTP_USERNAME` | empty | user name |
+| `SMTP_PASSWORD` | empty | password |
+| `SMTP_FROM` | empty (reset off) | sender address |
+
+**Search, cache and storage**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `ELASTICSEARCH_URL` | not set (Elasticsearch off) | `http://` or `https://` URL |
+| `ELASTICSEARCH_USER` | `elastic` (used only when `ELASTICSEARCH_PASSWORD` is also set) | user name |
+| `ELASTICSEARCH_PASSWORD` | `changeme` (used only when `ELASTICSEARCH_USER` is also set) | password |
+| `ELASTICSEARCH_API_KEY` | `elastic` (used when user and password aren't both set) | API key |
+| `REDIS_HOST` | not set (Redis off) | host name |
+| `REDIS_PORT` | `6379` | 1 to 65535 |
+| `REDIS_POOL_MAX` | `128` | a whole number of at least 1 |
+| `REDIS_POOL_MAX_IDLE` | `64` | a whole number of at least 0 |
+| `REDIS_POOL_MIN_IDLE` | `16` | a whole number of at least 0 |
+| `REDIS_POOL_TEXT_ON_BORROW` | `true` | `true` or `false` |
+| `REDIS_POOL_TEST_WHILE_IDLE` | `true` | `true` or `false` |
+| `REDIS_POOL_TIME_BETWEEN_EVICTION_MILLIS` | `30000` | a whole number |
+| `REDIS_POOL_MIN_EVICTABLE_IDLE_TIME_MILLIS` | `60000` | a whole number |
+| `REDIS_POOL_TIMEOUT` | `1000` | a whole number of at least 0 |
+| `MINIO_SERVER` | not set (MinIO off) | endpoint |
+| `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | not set | credentials |
+| `MINIO_BUCKET` | `pastefy` | bucket name |
+| `MINIO_REGION` | not set | region |
+| `MINIO_POOL` | `50` | a whole number of at least 1 |
+| `MINIO_PASTESIZE_THRESHOLD` | `-1` (every paste goes to MinIO) | a whole number of at least -1 |
+| `SERVER_BUCKET` | not set | bucket name used for older MinIO pastes that don't record one |
+
+**AI**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `AI_PROVIDER` | not set (chosen from whichever token is set) | `anthropic` or `google` |
+| `AI_ANTHROPIC_TOKEN`, `AI_GOOGLE_TOKEN` | not set (AI off) | API token |
+| `AI_MODEL` | `claude-3-haiku-20240307` (Anthropic) or `gemini-2.5-flash-lite` (Google) | model name |
+| `AI_ENGAGEMENT_THRESHOLD` | `100` | a whole number of at least 1 |
+| `AI_JOB_WORKERS` | `2` | a whole number of at least 1 |
+| `AI_JOB_POLL_INTERVAL_MILLIS` | `5000` | a whole number of at least 1 |
+| `AI_JOB_SWEEPER_ENABLED` | `false` | `true` or `false` |
+| `AI_JOB_SWEEP_INTERVAL_MILLIS` | `300000` | a whole number of at least 1 |
+| `AI_JOB_LEASE_SECONDS` | `120` | a whole number of at least 1 |
+| `AI_JOB_MAX_ATTEMPTS` | `3` | a whole number of at least 1 |
+| `AI_JOB_RETRY_DELAY_SECONDS` | `60` | a whole number of at least 0 |
+
+**Analytics**
+
+| Variable | Default | Accepted values |
+|---|---|---|
+| `ANALYTICS_CLICKHOUSE_URL` | not set (analytics off) | `http://` or `https://` URL |
+| `ANALYTICS_CLICKHOUSE_DATABASE` | `default` | database name |
+| `ANALYTICS_CLICKHOUSE_TABLE` | `pastefy_analytics_visits` | table name |
+| `ANALYTICS_CLICKHOUSE_USER` | `default` | user name |
+| `ANALYTICS_CLICKHOUSE_PASSWORD` | empty | password |
+| `ANALYTICS_CLICKHOUSE_AUTOMIGRATE` | `true` | `true` or `false` |
+| `ANALYTICS_RETENTION_DAYS` | `90` | a whole number of at least 1 |
+| `ANALYTICS_BATCH_SIZE` | `1000` | a whole number of at least 1 |
+| `ANALYTICS_FLUSH_INTERVAL_MILLIS` | `1000` | a whole number of at least 1 |
+| `ANALYTICS_QUEUE_CAPACITY` | `100000` | a whole number of at least 1 |
+| `ANALYTICS_HTTP_CONNECT_TIMEOUT_MILLIS` | `2000` | a whole number of at least 1 |
+| `ANALYTICS_HTTP_REQUEST_TIMEOUT_MILLIS` | `5000` | a whole number of at least 1 |
+| `ANALYTICS_IP_HASH_SALT` | not set | secret salt |
+| `ANALYTICS_IP_SOURCE` | `direct` | `direct`, `x-forwarded-for`, `xff`, `cloudflare` or `cf-connecting-ip` |
+| `ANALYTICS_IP_HEADER` | empty (use `ANALYTICS_IP_SOURCE`) | header name |
+| `ANALYTICS_GEOIP_MMDB_PATH` | empty | GeoIP database path |
+| `ANALYTICS_TRACK_BOTS` | `true` | `true` or `false` |
+
 ### Adding login
 You can choose between [INTERAAPPS](https://accounts.interaapps.de/developers) (best integration), [GOOGLE](#google-sign-in), [MICROSOFT](#microsoft-sign-in), [GITHUB](https://docs.github.com/en/developers/apps/building-oauth-apps/creating-an-oauth-app), [DISCORD](https://discord.com/developers/docs/topics/oauth2) or [TWITCH](https://dev.twitch.tv/docs/authentication) for the provider (You can use all of them at the same time).
 ```properties

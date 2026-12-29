@@ -306,6 +306,8 @@ public class Pastefy {
         getBackendPlugins().forEach(p -> p.customConfigMapping(mapping));
 
         config.add(new EnvFile(new File(".env")).withVariables(), new MappingTryout(mapping, Config::basicEnvMapping));
+        // Log unaccepted values (by variable name) and fall back to each variable's default; see ConfigValidator
+        de.interaapps.pastefy.helper.config.ConfigValidator.validate(config);
 
         loginRequired = config.get("pastefy.loginrequired", "false").toLowerCase(Locale.ROOT).equals("true");
 

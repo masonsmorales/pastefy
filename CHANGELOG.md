@@ -32,6 +32,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - The Docker build runs the frontend and Maven stages on the build machine's platform, so cross-platform builds (for example `--platform linux/amd64` on Apple Silicon) don't run npm and Maven under emulation.
 - Admins see **Explore** on their signed-in home page next to **Admin**. Before, the Admin card replaced Explore for admins.
 - On the admin home, the **Created Pastes** and **Logged in Pastes** counts open the matching list on the admin **Pastes** page.
+- An empty value for a setting with a fixed form (true/false, number, size, choice or URL) now counts as unset, so the default applies. Free-text settings such as names, paths and passwords still use an empty value as given.
 
 ### Added
 - Microsoft sign-in (Microsoft identity platform v2.0, OpenID Connect). The tenant is configurable with `OAUTH2_MICROSOFT_TENANT` and defaults to `consumers` (personal Microsoft accounts).
@@ -53,6 +54,8 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - **New folder** in the editor's folder picker creates a folder and files the paste in it, without leaving the editor.
 - Any signed-in user can add, change or remove tags on public pastes, and owners on their own pastes of any visibility. This uses the new `PUT /api/v2/paste/{id}/tags`, and the paste page has a tag editor.
 - `PASTEFY_ANONYMOUS_TAG_EDITING=true` lets signed-out visitors add, change or remove tags on public pastes too. It's off by default. `GET /api/v2/app/info` reports it as `anonymous_tag_editing`.
+- Settings are checked on start. A true/false, number, size, choice or URL setting with a value that isn't accepted is logged as `CONFIG ERROR: NAME="value" isn't valid (expected ...). Using the default instead: ...`, and its default is used so the server keeps running. Secret values are never logged. The `PASTEFY_UPLOAD_MAX_SIZE` and `PASTEFY_LOG_TIMEZONE` messages use the same form.
+- README lists every environment variable with its default and accepted values, and `.env.example` notes the defaults of the variables it lists.
 - New API endpoints:
   - `POST /api/v2/auth/local/login`
   - `POST /api/v2/auth/local/register`
@@ -71,6 +74,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - README setup guides for Google, Microsoft, the admin account, registration, SMTP, file uploads, time zones and sessions. `.env.example` and `docker-compose.yml` list the new settings, and `docker-compose.yml` mounts a volume for uploads.
 
 ### Fixed
+- A quoted value in `.env`, such as `PASTEFY_ANONYMOUS_TAG_EDITING="true"`, was read with its quotes, so a true/false or number setting written that way didn't take effect. Spaces and one pair of surrounding quotes are now removed before such settings are read.
 - Explore and other pages could fail with a 500 `ConcurrentModificationException` when several lists loaded at once soon after the server started. The JSON mapper's type cache is now filled on one thread at startup.
 - Browsers that had used an earlier Pastefy kept Unlisted as the default visibility for new pastes, because that old default was saved in the browser. It's changed to Public once; a choice made afterwards is kept.
 - Paste, comment and folder times were off by the difference between the server's and the browser's time zones (for example 8 hours for a UTC server and a Pacific browser), because the API sent local times with no zone. An expiry picked in the editor was off by the same amount on a server not running in UTC.
