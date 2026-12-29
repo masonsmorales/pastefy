@@ -258,6 +258,39 @@ const folderToEntry = (folder: Folder): FolderEntry => ({
 
 const userFolders = computed(() => userFoldersStore.folders?.map(folderToEntry) || [])
 
+// Inline "New folder" in the folder picker: creates a top-level folder and selects it for this paste
+const newFolderOpen = ref(false)
+const newFolderName = ref('')
+const newFolderSaving = ref(false)
+const newFolderError = ref('')
+
+const startNewFolder = () => {
+  newFolderName.value = ''
+  newFolderError.value = ''
+  newFolderOpen.value = true
+}
+
+const cancelNewFolder = () => {
+  newFolderOpen.value = false
+  newFolderError.value = ''
+}
+
+const createNewFolder = async () => {
+  const name = newFolderName.value.trim()
+  if (!name || newFolderSaving.value) return
+  newFolderSaving.value = true
+  newFolderError.value = ''
+  try {
+    const folder = (await client.post('/api/v2/folder', { name })).data.folder as Folder
+    await userFoldersStore.fetchFolders()
+    currentPaste.folder = folder.id
+    newFolderOpen.value = false
+  } catch {
+    newFolderError.value = t('paste.newFolderFailed')
+  }
+  newFolderSaving.value = false
+}
+
 const pasteEvent = async (e: unknown) => {
   if (e instanceof ClipboardEvent) {
     const data = e.clipboardData?.getData('text')
@@ -742,7 +775,61 @@ const previewInfo = computed(() => {
         @update:model-value="
           (value) => (currentPaste.folder = (value && Object.keys(value)[0]) || undefined)
         "
-      />
+        @hide="cancelNewFolder"
+      >
+        <template #footer>
+          <div class="border-t border-neutral-200 p-2 dark:border-neutral-700">
+            <form
+              v-if="newFolderOpen"
+              class="flex items-center gap-2"
+              @submit.prevent="createNewFolder"
+              @keydown.esc.stop.prevent="cancelNewFolder"
+            >
+              <InputText
+                v-model="newFolderName"
+                size="small"
+                fluid
+                autofocus
+                maxlength="100"
+                :placeholder="$t('folder.name')"
+                :aria-label="$t('folder.name')"
+              />
+              <Button
+                type="submit"
+                size="small"
+                icon="ti ti-check"
+                :loading="newFolderSaving"
+                :disabled="!newFolderName.trim()"
+                :aria-label="$t('folder.create')"
+              />
+              <Button
+                type="button"
+                size="small"
+                text
+                severity="contrast"
+                icon="ti ti-x"
+                :aria-label="$t('common.cancel')"
+                @click="cancelNewFolder"
+              />
+            </form>
+            <Button
+              v-else
+              type="button"
+              size="small"
+              text
+              fluid
+              severity="contrast"
+              icon="ti ti-folder-plus"
+              :label="$t('paste.newFolder')"
+              class="justify-start"
+              @click="startNewFolder"
+            />
+            <small v-if="newFolderError" class="mt-1 block text-red-500" role="alert">
+              {{ newFolderError }}
+            </small>
+          </div>
+        </template>
+      </TreeSelect>
 
       <InputText
         :placeholder="$t('paste.tagsOptional')"

@@ -38,21 +38,25 @@ const quickActions = computed(() => [
     icon: 'tool',
     to: { name: 'tool-home' as const },
   },
-  currentUserStore.user?.type === 'ADMIN'
-    ? {
-        key: 'admin-home',
-        title: t('admin.title'),
-        get description() { return t('views.userHome.descriptions.jumpIntoModerationUsersAndRecentPlatformActivity') },
-        icon: 'shield',
-        to: { name: 'admin-home' as const },
-      }
-    : {
-        key: 'explore',
-        title: t('nav.explore'),
-        get description() { return t('views.userHome.descriptions.browsePublicPastesAndDiscoverWhatOthersAreSharing') },
-        icon: 'world',
-        to: { name: 'explore' as const },
-      },
+  {
+    key: 'explore',
+    title: t('nav.explore'),
+    get description() { return t('views.userHome.descriptions.browsePublicPastesAndDiscoverWhatOthersAreSharing') },
+    icon: 'world',
+    to: { name: 'explore' as const },
+  },
+  // Admins get the admin card in addition to Explore, not in place of it
+  ...(currentUserStore.user?.type === 'ADMIN'
+    ? [
+        {
+          key: 'admin-home',
+          title: t('admin.title'),
+          get description() { return t('views.userHome.descriptions.jumpIntoModerationUsersAndRecentPlatformActivity') },
+          icon: 'shield',
+          to: { name: 'admin-home' as const },
+        },
+      ]
+    : []),
 ])
 
 const handleQuickAction = async (action: (typeof quickActions.value)[number]) => {
@@ -89,7 +93,10 @@ useTitle(`Home | Pastefy`)
         <h2 class="text-2xl font-bold">{{ $t('admin.quickActions') }}</h2>
       </div>
 
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div
+        class="grid gap-3 md:grid-cols-2"
+        :class="quickActions.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
+      >
         <button
           v-for="action of quickActions"
           :key="action.key"

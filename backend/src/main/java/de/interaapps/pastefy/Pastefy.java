@@ -716,6 +716,8 @@ public class Pastefy {
     }
 
     public void start() {
+        // Fill the mapper's type cache on one thread before requests arrive (see MapperWarmup)
+        de.interaapps.pastefy.helper.mapper.MapperWarmup.warm();
         httpRouter.start();
         httpRouter.join();
     }

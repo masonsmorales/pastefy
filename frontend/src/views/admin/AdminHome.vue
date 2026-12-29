@@ -60,8 +60,16 @@ const {
     <div class="mb-9">
       <h2 class="mb-3 text-2xl font-bold">{{ $t('paste.pastes') }}</h2>
       <div class="grid w-full grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
-        <StatsCard :top="stats.created_pastes" description="Created Pastes" />
-        <StatsCard :top="stats.logged_in_pastes" description="Logged in Pastes" />
+        <StatsCard
+          :top="stats.created_pastes"
+          description="Created Pastes"
+          :to="{ name: 'admin-pastes', query: { sort: 'createdAt', page: '1' } }"
+        />
+        <StatsCard
+          :top="stats.logged_in_pastes"
+          description="Logged in Pastes"
+          :to="{ name: 'admin-pastes', query: { owner: 'users', sort: 'createdAt', page: '1' } }"
+        />
         <StatsCard
           v-if="'indexed_pastes' in stats"
           :top="stats.indexed_pastes"

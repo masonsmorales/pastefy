@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatDateTime } from '@/utils/time.ts'
 import { useTranslation } from 'i18next-vue'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAsyncState, useDebounceFn, useTitle } from '@vueuse/core'
 import { useRouteQuery } from '@vueuse/router'
 import Button from 'primevue/button'
@@ -9,6 +9,7 @@ import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
 import { client } from '@/main.ts'
 import type { Paste, PasteVisibility } from '@/types/paste.ts'
 import LoadingContainer from '@/components/LoadingContainer.vue'
@@ -26,6 +27,8 @@ const visibility = useRouteQuery<PasteVisibility | ''>('visibility', '')
 const sort = useRouteQuery('sort', 'createdAt')
 const userId = useRouteQuery('userId', '')
 const userName = useRouteQuery('userName', '')
+// 'users' lists only pastes made by signed-in users (the admin home's "Logged in Pastes" count)
+const owner = useRouteQuery<'users' | ''>('owner', '')
 
 const visibilityOptions: Array<{ label: string; value: PasteVisibility | '' }> = [
   {
@@ -74,6 +77,15 @@ const pageSizeOptions = [10, 20, 50].map((value) => ({
   value,
 }))
 
+const listFilters = () => {
+  const conditions: Record<string, unknown>[] = []
+  if (visibility.value) conditions.push({ visibility: visibility.value })
+  if (userId.value) conditions.push({ userId: userId.value })
+  else if (owner.value === 'users') conditions.push({ userId: { $notNull: true } })
+  if (!conditions.length) return {}
+  return { filters: JSON.stringify({ $and: conditions }) }
+}
+
 const {
   isLoading,
   state: pastes,
@@ -88,8 +100,7 @@ const {
         search: search.value || undefined,
         sort: sort.value || undefined,
         shorten_content: 'true',
-        ...(visibility.value ? { 'filter[visibility]': visibility.value } : {}),
-        ...(userId.value ? { 'filter[userId]': userId.value } : {}),
+        ...listFilters(),
       },
     })
   ).data as Paste[]
@@ -109,12 +120,16 @@ const reloadFirstPage = () => {
 const debouncedReloadFirstPage = useDebounceFn(reloadFirstPage, 250)
 
 watch(page, () => load())
-watch([pageLimit, visibility, sort, userId], () => reloadFirstPage())
+watch([pageLimit, visibility, sort, userId, owner], () => reloadFirstPage())
 watch(search, () => debouncedReloadFirstPage())
 
 const clearUserFilter = () => {
   userId.value = ''
   userName.value = ''
+}
+
+const clearOwnerFilter = () => {
+  owner.value = ''
 }
 
 const deletePaste = async (id?: string) => {
@@ -130,6 +145,48 @@ const deletePaste = async (id?: string) => {
       load()
     },
   })
+}
+
+// Admins can change any paste's visibility from this list
+const toast = useToast()
+const savingVisibilityFor = ref<string>()
+
+const visibilityChoices = (paste: Paste) =>
+  visibilityOptions
+    .filter((option) => option.value)
+    .map((option) => ({
+      label: option.label,
+      value: option.value,
+      // Only the owner can open a private paste, so a paste with no owner can't be private
+      disabled: option.value === 'PRIVATE' && !paste.user_id,
+    }))
+
+const changeVisibility = async (paste: Paste, value: PasteVisibility) => {
+  if (!paste.id || !value || value === paste.visibility) return
+  const previous = paste.visibility
+  const label = visibilityOptions.find((option) => option.value === value)?.label || value
+  savingVisibilityFor.value = paste.id
+  paste.visibility = value
+  try {
+    await client.put(`/api/v2/paste/${paste.id}`, { visibility: value })
+    toast.add({
+      severity: 'success',
+      summary: t('views.adminPastes.visibilityChanged', { visibility: label }),
+      life: 3000,
+    })
+    // The row no longer matches a visibility filter, so refresh the list
+    if (visibility.value && visibility.value !== value) load()
+  } catch (e) {
+    paste.visibility = previous
+    const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message
+    toast.add({
+      severity: 'error',
+      summary: t('views.adminPastes.visibilityChangeFailed'),
+      detail: message,
+      life: 5000,
+    })
+  }
+  savingVisibilityFor.value = undefined
 }
 
 const formatDate = (value?: string) => {
@@ -178,6 +235,17 @@ const formatDate = (value?: string) => {
         :severity="visibility ? 'info' : 'contrast'"
       />
       <Tag v-if="userId" :value="`User: ${userName || userId}`" severity="warn" />
+      <template v-else-if="owner === 'users'">
+        <Tag :value="$t('views.adminPastes.signedInUsersOnly')" severity="warn" />
+        <Button
+          size="small"
+          text
+          severity="contrast"
+          icon="ti ti-x"
+          :label="$t('views.adminPastes.clearOwnerFilter')"
+          @click="clearOwnerFilter"
+        />
+      </template>
       <Button
         v-if="userId"
         size="small"
@@ -224,6 +292,19 @@ const formatDate = (value?: string) => {
           </div>
 
           <div class="flex flex-wrap gap-2 xl:max-w-[28rem] xl:justify-end">
+            <Select
+              :model-value="paste.visibility"
+              :options="visibilityChoices(paste)"
+              option-label="label"
+              option-value="value"
+              option-disabled="disabled"
+              size="small"
+              :loading="savingVisibilityFor === paste.id"
+              :disabled="savingVisibilityFor === paste.id"
+              :aria-label="$t('views.adminPastes.changeVisibility')"
+              v-tooltip.top="{ value: $t('views.adminPastes.changeVisibility'), showDelay: 500 }"
+              @update:model-value="(value) => changeVisibility(paste, value)"
+            />
             <Button
               as="router-link"
               :to="{ name: 'paste', params: { paste: paste.id } }"

@@ -170,8 +170,12 @@ public class PasteController extends HttpController {
                 paste.setType(request.type);
             if (request.encrypted != null)
                 paste.setEncrypted(request.encrypted);
-            if (request.visibility != null)
+            if (request.visibility != null) {
+                // Only the owner can open a private paste, so a paste with no owner can't become private
+                if (request.visibility == Paste.Visibility.PRIVATE && paste.getUserId() == null)
+                    throw new de.interaapps.pastefy.exceptions.HTTPException(400, "A paste with no owner can't be private, because nobody could open it");
                 paste.setVisibility(request.visibility);
+            }
 
             if (request.expireAt != null && request.expireAt.length() >= 16) {
                 paste.setExpireAt(request.expireAt);
