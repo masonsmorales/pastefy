@@ -1,4 +1,4 @@
-FROM node:20.13-alpine as frontend
+FROM --platform=$BUILDPLATFORM node:20.13-alpine as frontend
 
 WORKDIR /
 COPY frontend/package*.json ./app/
@@ -8,7 +8,7 @@ COPY frontend app
 RUN npm run --prefix app build
 
 
-FROM maven:3.9.14-eclipse-temurin-17 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.14-eclipse-temurin-17 AS build
 
 WORKDIR /
 
