@@ -29,6 +29,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - **Sign in** always opens the sign-in dialog, even when only one sign-in provider is set up, so that **Remember me** can be chosen.
 - **Settings → Account** is now there for every signed-in user, not only local accounts. Local accounts also see **Change password** there.
 - Error responses for client mistakes (`HTTPException`) now include a `message` field, and these 4xx errors no longer print stack traces to the log.
+- The Docker build runs the frontend and Maven stages on the build machine's platform, so cross-platform builds (for example `--platform linux/amd64` on Apple Silicon) don't run npm and Maven under emulation.
 
 ### Added
 - Microsoft sign-in (Microsoft identity platform v2.0, OpenID Connect). The tenant is configurable with `OAUTH2_MICROSOFT_TENANT` and defaults to `consumers` (personal Microsoft accounts).

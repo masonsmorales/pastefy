@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM node:20.13-alpine as frontend
+FROM --platform=$BUILDPLATFORM node:20.13-alpine AS frontend
 
 WORKDIR /
 COPY frontend/package*.json ./app/
