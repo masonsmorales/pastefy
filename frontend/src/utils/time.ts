@@ -131,17 +131,42 @@ export function formatOffset(zone: string, date: Date = new Date()): string {
  * clock reading equals the wall-clock time in the chosen zone, so the picker shows times in that zone.
  */
 export function toZonedWallClock(date: Date, zone = currentTimeZone()): Date {
-  const shift = zoneOffsetMinutes(zone, date) + date.getTimezoneOffset()
-  return new Date(date.getTime() + shift * 60000)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  }).formatToParts(date)
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  return new Date(
+    get('year'),
+    get('month') - 1,
+    get('day'),
+    get('hour'),
+    get('minute'),
+    get('second'),
+    date.getMilliseconds(),
+  )
 }
 
 export function fromZonedWallClock(wall: Date, zone = currentTimeZone()): Date {
-  // First guess with the offset at the wall-clock moment, then correct once for a daylight-saving change
-  let guess = new Date(
-    wall.getTime() - (zoneOffsetMinutes(zone, wall) + wall.getTimezoneOffset()) * 60000,
+  // The wall-clock reading as if it were UTC, then corrected by the zone's offset at that moment. A second pass
+  // handles a daylight-saving change between the guess and the answer.
+  const asUTC = Date.UTC(
+    wall.getFullYear(),
+    wall.getMonth(),
+    wall.getDate(),
+    wall.getHours(),
+    wall.getMinutes(),
+    wall.getSeconds(),
+    wall.getMilliseconds(),
   )
-  const check = toZonedWallClock(guess, zone)
-  guess = new Date(guess.getTime() + (wall.getTime() - check.getTime()))
+  let guess = new Date(asUTC - zoneOffsetMinutes(zone, new Date(asUTC)) * 60000)
+  guess = new Date(asUTC - zoneOffsetMinutes(zone, guess) * 60000)
   return guess
 }
 
