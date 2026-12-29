@@ -7,15 +7,12 @@ import FolderCard from '@/components/lists/FolderCard.vue'
 const currentUserStore = useCurrentUserStore()
 import Button from 'primevue/button'
 import { useAppInfoStore } from '@/stores/app-info.ts'
-import LoginModal from '@/components/modals/LoginModal.vue'
-import { ref } from 'vue'
+import SignInMenu from '@/components/SignInMenu.vue'
 import { eventBus } from '@/main.ts'
 
 useTitle(`Pastefy • Share your code snippets`)
 
 const appInfo = useAppInfoStore()
-
-const loginModalVisible = ref(false)
 
 const exampleCode = `function sayHello(name: string) {
   const hello =  \`Hello \${name}!\`;
@@ -46,18 +43,7 @@ await client.createPaste({
         <div class="mb-5 flex items-center justify-between">
           <h1 class="text-3xl font-bold">{{ $t('views.homeView.pastefy') }}</h1>
 
-          <Button
-            v-if="!currentUserStore.user && currentUserStore.canLogin"
-            @click="currentUserStore.directLoginUrl ? null : (loginModalVisible = true)"
-            :as="currentUserStore.directLoginUrl ? 'a' : 'button'"
-            :href="currentUserStore.directLoginUrl"
-            icon="ti ti-user text-lg"
-            severity="contrast"
-            :label="$t('auth.login')"
-            text
-            size="small"
-            :loading="currentUserStore.userLoading"
-          />
+          <SignInMenu v-if="!currentUserStore.user && currentUserStore.canLogin" size="small" />
         </div>
 
         <div class="mb-3 flex flex-col gap-3 md:grid md:h-[18rem] md:grid-cols-[2fr_1fr]">
@@ -224,7 +210,9 @@ await client.createPaste({
               </div>
 
               <div>
-                <h2 class="text-xl font-bold">{{ $t('views.homeView.previewConvertAndInspect') }}</h2>
+                <h2 class="text-xl font-bold">
+                  {{ $t('views.homeView.previewConvertAndInspect') }}
+                </h2>
                 <p class="mt-1">
                   {{ $t('views.homeView.toolsDescription') }}
                 </p>
@@ -245,5 +233,4 @@ await client.createPaste({
       </div>
     </div>
   </main>
-  <LoginModal v-model:visible="loginModalVisible" />
 </template>

@@ -52,20 +52,24 @@ This fork of [interaapps/pastefy](https://github.com/interaapps/pastefy) adds:
 1. **New pastes default to Public** (web form, JSON API and `curl -F` uploads). You can still pick Unlisted or Private. Encrypted pastes switch to Unlisted automatically, because Pastefy never lists encrypted pastes publicly.
 2. **Google sign-in over OpenID Connect (OIDC)**, which works with personal Google accounts.
 3. **Microsoft sign-in over OIDC**, which works with personal Microsoft accounts.
-4. **Local username/password sign-in** with a default `admin` account that must change its password at first login.
+4. **Local username/password sign-in** with an `admin` account that must change its password at first login, a **Sign in** menu with self-service **registration**, and **password reset by an emailed code**.
 5. **Admin delete everywhere**: admins see a trash icon on every paste card (Explore, tags, search, profiles, folders, stars, the admin list) and on the paste page, including anonymous public pastes. The server checks the admin role on every delete.
 6. **Expiry prefill**: turning on "Expires" fills in 24 hours from now instead of leaving the date blank.
+7. **Community tagging**: any signed-in user can add, change or remove tags on any public paste, and on any paste they own whatever its visibility. The server enforces this.
+
+See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0.0**: the switch to Public-by-default changes what existing API and `curl` clients get, so it's a major version under [Semantic Versioning](https://semver.org/).
 
 ### How sign-in is secured
 
 - Google and Microsoft use the authorization code flow with **PKCE** (S256), a single-use **state** value tied to your browser by an HttpOnly, SameSite=Lax cookie (Secure when `SERVER_NAME` is https), and a **nonce**.
 - The ID token's signature is checked against the provider's published keys (RS256 only), along with issuer, audience, expiry and nonce. Accounts are matched on the provider's stable subject ID, never on email address.
 - Google and Microsoft access and refresh tokens are not stored. Pastefy keeps only its own session key.
-- Local passwords are hashed with **Argon2id** (m=19 MiB, t=2, p=1). New passwords need at least 12 characters and can't contain the username.
-- After 10 failed logins for a username, or 20 from one IP address, local login is refused for 15 minutes.
+- Local passwords are hashed with **Argon2id** (m=19 MiB, t=2, p=1). There are no password strength rules yet (any non-empty password up to 1024 characters).
+- After 10 failed logins for a username, or 20 from one IP address, local login is refused for 15 minutes. One IP address can register 10 accounts an hour and request 10 password resets an hour; one email address gets at most 3 reset emails an hour.
+- Password reset codes are 8 random characters, expire after 15 minutes, are stored only as a SHA-256 hash, and stop working after 5 wrong guesses. Asking for a reset gives the same answer whether or not the email has an account. A successful reset signs the account out everywhere.
 - Until the admin changes the initial password, that session works only for the change-password call; every other request is treated as signed out.
 - Changing the password signs out the account's other browser sessions. API keys keep working.
-- Client IDs, secrets and the initial admin password come only from environment variables or `.env`. The repository contains no secrets.
+- Client IDs, secrets, SMTP credentials and the initial admin password come only from environment variables or `.env`, and are never written to the log. The repository contains no secrets.
 
 > `SERVER_NAME` must be the exact public origin of your instance, for example `https://paste.example.com` (scheme, host and port if not default, and no trailing slash). The redirect URIs below are built from it, and they must match the provider registration character for character.
 
@@ -106,29 +110,48 @@ The Google sign-in screen always lets you pick which signed-in Google account to
 
 No extra API permissions are needed. The `openid`, `email` and `profile` scopes are always allowed.
 
-### Local login and the default admin
+### Local login and the admin account
 
-Local login is on by default (`PASTEFY_LOCAL_AUTH=true`). On the first start, Pastefy creates a local admin account named `admin` (change the name with `PASTEFY_LOCAL_ADMIN_USERNAME`).
+Local login is on by default (`PASTEFY_LOCAL_AUTH=true`). Pastefy creates a local admin account named `admin` (change the name with `PASTEFY_LOCAL_ADMIN_USERNAME`) the first time it starts with `PASTEFY_LOCAL_ADMIN_PASSWORD` set and no such account exists. This works the same on a fresh install and on a database migrated from upstream Pastefy.
 
-- **If `PASTEFY_LOCAL_ADMIN_PASSWORD` is empty** (recommended), a random 20-character initial password is generated and printed **once** in the server log:
-  ```bash
-  docker compose logs pastefy | grep -A1 "created default admin"
-  ```
-- **If `PASTEFY_LOCAL_ADMIN_PASSWORD` is set**, that value is the initial password. Remove it from your configuration after the first login.
+1. Set `PASTEFY_LOCAL_ADMIN_PASSWORD` to a temporary password and start Pastefy. The log confirms the account was created; it never prints the password.
+2. Sign in as `admin` with that password. A dialog that can't be dismissed asks you to set a new password. Until you do, the server treats the session as signed out everywhere else.
+3. Remove `PASTEFY_LOCAL_ADMIN_PASSWORD` from your configuration. The account is not recreated while it exists, so the variable has no effect after the first start.
 
-Either way, the first sign-in opens a dialog that can't be dismissed until you set a new password. The account is not recreated while it exists, so changing these variables later has no effect.
+If the variable is not set and no admin exists, the log says so and no account is created.
 
-To turn off local login, set `PASTEFY_LOCAL_AUTH=false`. If you lose the admin password, you can delete the account row so it's recreated with a new initial password on the next start:
+To turn off local login, set `PASTEFY_LOCAL_AUTH=false`. If you lose the admin password, delete the account row and repeat the steps above:
 ```sql
 DELETE FROM pastefy_users WHERE auth_provider = 'LOCAL' AND auth_id = 'admin';
 ```
 Pastes that the old admin account created stay in the database, but they're no longer linked to the new admin account.
 
-To make a Google or Microsoft account an admin as well, sign in with it once, then promote it in **/admin → Users**, or set `type` to `ADMIN` for it in `pastefy_users`.
+To make another account an admin as well (local, Google or Microsoft), sign in with it once, then promote it in **/admin → Users**, or set `type` to `ADMIN` for it in `pastefy_users`.
+
+### Registration
+
+Signed-out visitors see a **Sign in** menu at the top right with **Sign in** and **New user? Register here**. Registration asks for a username (3 to 32 characters: letters, numbers, `.`, `_`, `-`), an email address and a password, then signs the new user in. Usernames and emails are case-insensitive and must be unique among local accounts. If `PASTEFY_GRANT_ACCESS_REQUIRED=true`, new accounts wait for an admin to approve them, the same as Google or Microsoft sign-ups.
+
+Set `PASTEFY_LOCAL_REGISTRATION=false` to turn registration off (the admin and existing local accounts can still sign in).
+
+### Password reset by email
+
+When SMTP is configured, the sign-in dialog shows **Forgot password?**. The user enters their email address, receives a code, enters it, then sets a new password. The email address is used only for this. Without SMTP settings the link is hidden and the reset endpoints are off. The admin account created from `PASTEFY_LOCAL_ADMIN_PASSWORD` has no email address, so it can't use email reset.
+
+```properties
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587                 # default 587 for starttls, 465 for ssl
+SMTP_SECURITY=starttls        # starttls (default), ssl, or none (only for a relay on a trusted network)
+SMTP_USERNAME=pastefy@example.com
+SMTP_PASSWORD=app-password-or-api-key
+SMTP_FROM=Pastefy <pastefy@example.com>
+```
+
+With `starttls` and `ssl`, the server's certificate and hostname are checked. Gmail and Microsoft 365 need an app password or an SMTP relay service; most transactional mail services (for example Amazon SES, Mailgun, Postmark or SendGrid) give you SMTP credentials to put here.
 
 ### Upgrading an existing Pastefy database
 
-Start the fork with `PASTEFY_AUTOMIGRATE` left at its default (`true`). It adds the `password_hash` and `password_change_required` columns and the new `MICROSOFT` and `LOCAL` values to `pastefy_users.auth_provider`. Existing Google users keep their accounts, because Google's OIDC subject is the same ID the old Google login stored.
+Start the fork with `PASTEFY_AUTOMIGRATE` left at its default (`true`). It adds the `password_hash` and `password_change_required` columns, the new `MICROSOFT` and `LOCAL` values to `pastefy_users.auth_provider`, and the `pastefy_password_reset_codes` table. Set `PASTEFY_LOCAL_ADMIN_PASSWORD` for the first start to create the admin account, as described above. Existing Google users keep their accounts, because Google's OIDC subject is the same ID the old Google login stored.
 
 Pending Google and Microsoft logins are kept in memory for 10 minutes. If you run more than one instance behind a load balancer, use sticky sessions.
 

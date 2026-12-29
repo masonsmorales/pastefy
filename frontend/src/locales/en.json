@@ -69,16 +69,32 @@
     "local": {
       "username": "Username",
       "signIn": "Sign in",
-      "failed": "Sign-in failed ({{status}})",
+      "failed": "Sign-in failed",
       "changeTitle": "Change your password",
-      "changeRequired": "For security, set a new password before you continue. Use at least {{min}} characters.",
+      "changeRequired": "For security, set a new password before you continue.",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",
       "changeSubmit": "Change password",
-      "tooShort": "The new password must be at least {{min}} characters",
       "mismatch": "The new passwords don't match",
-      "changeFailed": "Could not change the password"
+      "changeFailed": "Could not change the password",
+      "newUser": "New user? Register here",
+      "haveAccount": "Already have an account? Sign in",
+      "registerTitle": "Create an account",
+      "register": "Create account",
+      "registerFailed": "Could not create the account",
+      "email": "Email",
+      "emailUse": "Your email is only used to reset your password.",
+      "forgotPassword": "Forgot password?",
+      "resetTitle": "Reset your password",
+      "resetIntro": "Enter the email address on your account and we'll send you a reset code.",
+      "sendCode": "Send code",
+      "code": "Reset code",
+      "verifyCode": "Continue",
+      "sendAnother": "Send a new code",
+      "savePassword": "Save new password",
+      "resetFailed": "Something went wrong. Please try again.",
+      "backToSignIn": "Back to sign in"
     }
   },
   "paste": {
@@ -122,7 +138,10 @@
     "showPreview": "show preview",
     "viewOnPastefy": "view on Pastefy",
     "openInEditor": "open in paste editor",
-    "deleteFailed": "Could not delete the paste"
+    "deleteFailed": "Could not delete the paste",
+    "addTag": "Add a tag",
+    "removeTag": "Remove tag {{tag}}",
+    "tagsFailed": "Could not update the tags"
   },
   "comments": {
     "title": "Comments",

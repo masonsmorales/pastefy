@@ -7,6 +7,7 @@ import de.interaapps.pastefy.ai.PasteAIInfoService;
 import de.interaapps.pastefy.analytics.AnalyticsService;
 import de.interaapps.pastefy.auth.*;
 import de.interaapps.pastefy.auth.local.LocalAuth;
+import de.interaapps.pastefy.helper.mail.MailService;
 import de.interaapps.pastefy.auth.strategies.oauth2.OAuth2Strategy;
 import de.interaapps.pastefy.auth.strategies.oauth2.providers.*;
 import de.interaapps.pastefy.cli.PastefyCLI;
@@ -84,7 +85,9 @@ public class Pastefy {
     private boolean loginRequiredForCreate = false;
     private boolean publicPastesEnabled = false;
     private boolean localAuthEnabled = false;
+    private boolean localRegistrationEnabled = false;
     private final LocalAuth localAuth = new LocalAuth();
+    private MailService mailService;
 
     private ElasticsearchClient elasticsearchClient;
     private MinioClient minioClient;
@@ -193,6 +196,14 @@ public class Pastefy {
                 .map("PASTEFY_LOCAL_AUTH", "pastefy.localauth")
                 .map("PASTEFY_LOCAL_ADMIN_USERNAME", "pastefy.localauth.admin.username")
                 .map("PASTEFY_LOCAL_ADMIN_PASSWORD", "pastefy.localauth.admin.password")
+                .map("PASTEFY_LOCAL_REGISTRATION", "pastefy.localauth.registration")
+
+                .map("SMTP_HOST", "smtp.host")
+                .map("SMTP_PORT", "smtp.port")
+                .map("SMTP_USERNAME", "smtp.username")
+                .map("SMTP_PASSWORD", "smtp.password")
+                .map("SMTP_FROM", "smtp.from")
+                .map("SMTP_SECURITY", "smtp.security")
 
                 .map("OAUTH2_OIDC_CLIENT_ID", "oauth2.oidc.id")
                 .map("OAUTH2_OIDC_CLIENT_SECRET", "oauth2.oidc.secret")
@@ -289,6 +300,8 @@ public class Pastefy {
         loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
         localAuthEnabled = config.get("pastefy.localauth", "true").toLowerCase(Locale.ROOT).equals("true");
+        localRegistrationEnabled = localAuthEnabled && config.get("pastefy.localauth.registration", "true").toLowerCase(Locale.ROOT).equals("true");
+        mailService = new MailService(config);
     }
 
     protected void initPlugins() {
@@ -497,8 +510,20 @@ public class Pastefy {
             return null;
         });
 
+        httpRouter.middleware("local-registration-enabled", exchange -> {
+            if (!localRegistrationEnabled)
+                throw new FeatureDisabledException();
+            return null;
+        });
+
+        httpRouter.middleware("password-reset-enabled", exchange -> {
+            if (!isPasswordResetEnabled())
+                throw new FeatureDisabledException();
+            return null;
+        });
+
         if (localAuthEnabled) {
-            System.out.println("ADDED local as auth provider");
+            System.out.println("ADDED local as auth provider" + (localRegistrationEnabled ? " (registration on)" : "") + (isPasswordResetEnabled() ? " (password reset by email on)" : ""));
             LocalAuth.ensureDefaultAdmin(config.get("pastefy.localauth.admin.username", "admin"), config.get("pastefy.localauth.admin.password", ""));
         }
 
@@ -687,6 +712,18 @@ public class Pastefy {
 
     public boolean isLocalAuthEnabled() {
         return localAuthEnabled;
+    }
+
+    public boolean isLocalRegistrationEnabled() {
+        return localRegistrationEnabled;
+    }
+
+    public boolean isPasswordResetEnabled() {
+        return localAuthEnabled && mailService != null && mailService.isEnabled();
+    }
+
+    public MailService getMailService() {
+        return mailService;
     }
 
     public Config getConfig() {

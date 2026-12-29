@@ -17,6 +17,8 @@ public class UserResponse {
     public String authType;
     public List<String> authTypes = new ArrayList<>(Pastefy.getInstance().getOAuth2Strategy().getProviders().keySet());
     public boolean localAuthEnabled = Pastefy.getInstance().isLocalAuthEnabled();
+    public boolean registrationEnabled = Pastefy.getInstance().isLocalRegistrationEnabled();
+    public boolean passwordResetEnabled = Pastefy.getInstance().isPasswordResetEnabled();
     public boolean passwordChangeRequired = false;
     public User.Type type;
 

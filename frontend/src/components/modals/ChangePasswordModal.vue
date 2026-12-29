@@ -9,7 +9,6 @@ import { useCurrentUserStore } from '@/stores/current-user.ts'
 const currentUserStore = useCurrentUserStore()
 const { t } = useTranslation()
 
-const MIN_LENGTH = 12
 const currentPassword = ref('')
 const newPassword = ref('')
 const confirmPassword = ref('')
@@ -20,10 +19,6 @@ const visible = computed(() => !!currentUserStore.user?.password_change_required
 
 async function submit() {
   error.value = undefined
-  if (newPassword.value.length < MIN_LENGTH) {
-    error.value = t('auth.local.tooShort', { min: MIN_LENGTH })
-    return
-  }
   if (newPassword.value !== confirmPassword.value) {
     error.value = t('auth.local.mismatch')
     return
@@ -52,7 +47,7 @@ async function submit() {
     class="w-[24rem] max-w-full"
   >
     <form class="flex flex-col gap-3" @submit.prevent="submit">
-      <p class="text-sm">{{ $t('auth.local.changeRequired', { min: MIN_LENGTH }) }}</p>
+      <p class="text-sm">{{ $t('auth.local.changeRequired') }}</p>
       <Password
         v-model="currentPassword"
         :placeholder="$t('auth.local.currentPassword')"
@@ -66,7 +61,7 @@ async function submit() {
         v-model="newPassword"
         :placeholder="$t('auth.local.newPassword')"
         :feedback="false"
-        :input-props="{ autocomplete: 'new-password', required: true, minlength: MIN_LENGTH }"
+        :input-props="{ autocomplete: 'new-password', required: true }"
         toggle-mask
         size="small"
         fluid

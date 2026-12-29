@@ -2,7 +2,7 @@
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Popover from 'primevue/popover'
-import LoginModal from '@/components/modals/LoginModal.vue'
+import SignInMenu from '@/components/SignInMenu.vue'
 import UserMenu from '@/components/popovers/UserMenu.vue'
 import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
@@ -22,7 +22,6 @@ import { localizeCategory, localizeTool } from '@/utils/tool-catalog-i18n.ts'
 
 const Logo = defineAsyncComponent(() => import('@/components/Logo.vue'))
 
-const loginModalVisible = ref(false)
 const toolSearch = ref('')
 const currentUserStore = useCurrentUserStore()
 const appInfo = useAppInfoStore()
@@ -66,34 +65,43 @@ const topLinks = computed(() => [
     label: t('tools.previewInspect'),
     icon: 'ti ti-sparkles',
     to: { name: 'tool-home', hash: '#preview-tools' },
-    cards: previewTools.slice(0, 6).map((tool) => localizeTool('preview', tool, t)).map((tool) => ({
-      title: tool.shortTitle,
-      description: tool.description,
-      icon: tool.icon,
-      to: { name: 'tool-preview', params: { tool: tool.slug } },
-    })),
+    cards: previewTools
+      .slice(0, 6)
+      .map((tool) => localizeTool('preview', tool, t))
+      .map((tool) => ({
+        title: tool.shortTitle,
+        description: tool.description,
+        icon: tool.icon,
+        to: { name: 'tool-preview', params: { tool: tool.slug } },
+      })),
   },
   {
     label: t('tools.convert'),
     icon: 'ti ti-arrows-exchange',
     to: { name: 'tool-home', hash: '#conversions' },
-    cards: conversionTools.slice(0, 6).map((tool) => localizeTool('conversion', tool, t)).map((tool) => ({
-      title: tool.shortTitle,
-      description: tool.description,
-      icon: tool.icon,
-      to: { name: 'tool-conversion', params: { tool: tool.slug } },
-    })),
+    cards: conversionTools
+      .slice(0, 6)
+      .map((tool) => localizeTool('conversion', tool, t))
+      .map((tool) => ({
+        title: tool.shortTitle,
+        description: tool.description,
+        icon: tool.icon,
+        to: { name: 'tool-conversion', params: { tool: tool.slug } },
+      })),
   },
   {
     label: t('tools.utilities'),
     icon: 'ti ti-tool',
     to: { name: 'tool-home', hash: '#utilities' },
-    cards: utilityTools.slice(0, 6).map((tool) => localizeTool('utility', tool, t)).map((tool) => ({
-      title: tool.shortTitle,
-      description: tool.description,
-      icon: tool.icon,
-      to: { name: 'tool-utility', params: { tool: tool.slug } },
-    })),
+    cards: utilityTools
+      .slice(0, 6)
+      .map((tool) => localizeTool('utility', tool, t))
+      .map((tool) => ({
+        title: tool.shortTitle,
+        description: tool.description,
+        icon: tool.icon,
+        to: { name: 'tool-utility', params: { tool: tool.slug } },
+      })),
   },
   {
     label: t('nav.explore'),
@@ -220,17 +228,10 @@ const topLinks = computed(() => [
               </router-link>
             </div>
           </div>
-          <Button
+          <SignInMenu
             v-if="!currentUserStore.user && currentUserStore.canLogin"
-            @click="currentUserStore.directLoginUrl ? null : (loginModalVisible = true)"
-            :as="currentUserStore.directLoginUrl ? 'a' : 'button'"
-            :href="currentUserStore.directLoginUrl"
-            icon="ti ti-login"
-            :label="$t('auth.login')"
-            severity="contrast"
             outlined
             size="small"
-            :loading="currentUserStore.userLoading"
           />
           <button
             v-if="currentUserStore.user"
@@ -255,6 +256,4 @@ const topLinks = computed(() => [
   <Popover ref="userMenu" class="w-[14rem]" :pt="{ content: 'p-0' }">
     <UserMenu @element-clicked="userMenu?.hide()" />
   </Popover>
-
-  <LoginModal v-model:visible="loginModalVisible" />
 </template>

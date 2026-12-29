@@ -13,6 +13,9 @@ import de.interaapps.pastefy.model.queryparams.PasteQueryParameters;
 import de.interaapps.pastefy.model.requests.paste.AddFriendToPasteRequest;
 import de.interaapps.pastefy.model.requests.paste.CreatePasteRequest;
 import de.interaapps.pastefy.model.requests.paste.EditPasteRequest;
+import de.interaapps.pastefy.model.requests.paste.SetTagsRequest;
+import de.interaapps.pastefy.model.elastic.ElasticPaste;
+import de.interaapps.pastefy.model.responses.paste.TagsResponse;
 import de.interaapps.pastefy.model.responses.ActionResponse;
 import de.interaapps.pastefy.model.responses.paste.CreatePasteResponse;
 import de.interaapps.pastefy.model.responses.paste.PasteResponse;
@@ -32,7 +35,9 @@ import org.javawebstack.http.router.router.annotation.verbs.Put;
 import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.query.Query;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
@@ -232,6 +237,62 @@ public class PasteController extends HttpController {
             throw new PermissionsDeniedException();
         }
 
+        return response;
+    }
+
+    /**
+     * Replace a paste's tags. Any signed-in user may do this on a public paste; on other pastes only the owner
+     * (or an admin) may.
+     */
+    @Put("/{id}/tags")
+    @With({"auth", "awaiting-access-check", "blocked-check"})
+    public TagsResponse setTags(@Body SetTagsRequest request, @Path("id") String id, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
+        if (authKey != null)
+            authKey.checkPermission("pastes:edit", "pastes:write");
+
+        Paste paste = Repo.get(Paste.class).where("key", id).first();
+        if (paste == null)
+            throw new NotFoundException();
+
+        boolean owner = paste.getUserId() != null && paste.getUserId().equals(user.getId());
+        if (!paste.isPublic() && !owner && user.type != User.Type.ADMIN) {
+            if (paste.isPrivate()) throw new NotFoundException();
+            throw new PermissionsDeniedException();
+        }
+
+        Set<String> wanted = new LinkedHashSet<>();
+        if (request.tags != null) {
+            for (String raw : request.tags) {
+                if (raw == null) continue;
+                String tag = raw.replaceAll("\\p{Cntrl}", "").trim();
+                if (tag.isEmpty()) continue;
+                if (tag.length() > 30) tag = tag.substring(0, 30).trim();
+                wanted.add(tag);
+                if (wanted.size() >= 20) break;
+            }
+        }
+
+        List<String> current = paste.getTags();
+        for (String tag : wanted) {
+            if (!current.contains(tag)) {
+                PasteTag pTag = new PasteTag();
+                pTag.paste = paste.getKey();
+                pTag.tag = tag;
+                pTag.save();
+                TagListing.updateCount(tag);
+            }
+        }
+        for (String tag : current) {
+            if (!wanted.contains(tag)) {
+                Repo.get(PasteTag.class).where("paste", paste.getKey()).where("tag", tag).delete();
+                TagListing.updateCount(tag);
+            }
+        }
+        Pastefy.getInstance().executeAsync(() -> ElasticPaste.updateTags(paste));
+
+        TagsResponse response = new TagsResponse();
+        response.success = true;
+        response.tags = paste.getTags();
         return response;
     }
 
