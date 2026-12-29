@@ -22,9 +22,9 @@ function open(mode: LoginModalMode) {
   modalVisible.value = true
 }
 
+// Always open the dialog, even with a single sign-in provider, so "Remember me" can be chosen
 function signIn() {
-  if (currentUserStore.directLoginUrl) window.location.href = currentUserStore.directLoginUrl
-  else open('login')
+  open('login')
 }
 
 // A menu with a single entry is an extra click for nothing, so only show it when registration is offered

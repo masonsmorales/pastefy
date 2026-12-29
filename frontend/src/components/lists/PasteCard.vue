@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import type { Paste } from '@/types/paste.ts'
 import Highlighted from '@/components/Highlighted.vue'
 import { computed } from 'vue'
 import CSVViewer from '@/components/previews/CSVViewer.vue'
-import { useConfig } from '@/composables/config.ts'
 import { getIconByFileName } from '@/utils/lang-information.ts'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
 import { useConfirm } from 'primevue/useconfirm'
 import { useToast } from 'primevue/usetoast'
 import { useTranslation } from 'i18next-vue'
 import { client } from '@/main.ts'
+import { formatBytes } from '@/utils/files.ts'
+import { readSessionKey } from '@/composables/session-key.ts'
 
 const props = defineProps<{
   paste: Paste
@@ -38,13 +40,12 @@ const pasteContents = computed(() => {
   return props.paste.content
 })
 
-const config = useConfig()
 const getCopyContents = async () => {
   return await fetch(
     `${(import.meta.env.VITE_APP_BASE_Url as string) || ''}/${props.paste.id}/raw`,
     {
       headers: {
-        Authorization: `Bearer ${config.value.apiKey}`,
+        Authorization: `Bearer ${readSessionKey()}`,
       },
     },
   ).then((t) => t.text())
@@ -102,14 +103,16 @@ const deletePaste = () => {
         v-else-if="paste.title.trim()"
         v-view-transition-name="`paste-${paste.id}-title`"
       >
-        <i :class="`ti ti-${paste.type === 'MULTI_PASTE' ? 'files' : icon}`" />
+        <i
+          :class="`ti ti-${paste.type === 'MULTI_PASTE' ? 'files' : paste.type === 'FILE' ? 'paperclip' : icon}`"
+        />
         <span class="truncate">{{ paste.title }}</span>
       </span>
       <span class="italic opacity-40" v-else>{{ $t('paste.noTitle') }}</span>
 
       <div>
         <span class="truncate text-sm opacity-40" v-if="paste.created_at">
-          {{ new Date(paste.created_at.replace(' ', 'T')).toLocaleString() }}
+          {{ formatDateTime(paste.created_at) }}
         </span>
       </div>
     </div>
@@ -120,6 +123,11 @@ const deletePaste = () => {
     >
       <div class="p-3" v-if="paste.encrypted">
         <span class="font-italic text-sm opacity-60">{{ $t('paste.noPreview') }}</span>
+      </div>
+      <div class="flex items-center gap-2 p-3 text-sm" v-else-if="paste.type === 'FILE'">
+        <i class="ti ti-file text-xl opacity-60" />
+        <span class="truncate">{{ paste.file?.name }}</span>
+        <span class="shrink-0 opacity-60">{{ formatBytes(paste.file?.size) }}</span>
       </div>
       <div
         v-else-if="paste.title?.endsWith('.csv')"
@@ -158,6 +166,12 @@ const deletePaste = () => {
       >
         <i class="ti ti-box" />
         {{ $t('components.pasteCard.codebox') }}
+      </span>
+      <span
+        v-else-if="paste.type === 'FILE'"
+        class="flex rounded-md border border-black/10 bg-black/5 px-1.5 backdrop-blur-2xl"
+      >
+        {{ $t('upload.badge') }}
       </span>
       <span
         v-else-if="paste.type === 'MULTI_PASTE'"

@@ -31,6 +31,7 @@ import { useConfig } from '@/composables/config.ts'
 import { registerEventHandlers } from '@/utils/theme-logic.ts'
 import type { Router } from 'vue-router'
 import { createPlugin, plugins } from '@/plugins.ts'
+import { readSessionKey } from '@/composables/session-key.ts'
 import { useComponentInjectionStore } from '@/stores/component-injections.ts'
 import { useAppStore } from '@/stores/app.ts'
 import i18next from '@/i18n.ts'
@@ -118,8 +119,9 @@ client.interceptors.response.use((response) => {
 })
 
 client.defaults.headers.common = { Accept: `application/json` }
-if (config.value?.apiKey) {
-  client.defaults.headers.common.Authorization = `Bearer ${config.value.apiKey}`
+const sessionKey = readSessionKey()
+if (sessionKey) {
+  client.defaults.headers.common.Authorization = `Bearer ${sessionKey}`
 }
 currentUserStore.fetchUser()
 

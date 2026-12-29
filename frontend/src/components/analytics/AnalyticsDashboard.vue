@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate, formatTime } from '@/utils/time.ts'
 import { computed, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { client } from '@/main.ts'
 import type { AnalyticsBreakdownPoint, AnalyticsResponse } from '@/types/analytics.ts'
@@ -298,12 +299,11 @@ const applyCustomRange = () => {
   fetchAnalytics()
 }
 
+// Buckets are counted per UTC hour, day, week or month. Hours are shown in your time zone; longer buckets are
+// UTC dates and say so, since a UTC day doesn't line up with a local day.
 const formatBucket = (value: string) => {
-  const date = new Date(value)
-  if (interval.value === 'hour') {
-    return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-  }
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  if (interval.value === 'hour') return formatTime(value)
+  return formatDate(value, { month: 'short', day: 'numeric' }, 'UTC')
 }
 
 const chartOptions = computed(() => {

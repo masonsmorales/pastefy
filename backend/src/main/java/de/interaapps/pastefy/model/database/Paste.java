@@ -281,8 +281,31 @@ public class Paste extends Model {
         return folder;
     }
 
+    /**
+     * Sets the expiry from an ISO-8601 time with an offset (for example {@code 2026-12-30T02:00:00Z}) or the older
+     * zoneless {@code yyyy-MM-dd HH:mm:ss}, which is read in the server's time zone.
+     */
     public void setExpireAt(String timeString) {
-        this.expireAt = Timestamp.valueOf(timeString);
+        java.time.Instant instant = de.interaapps.pastefy.helper.time.TimeFormat.parse(timeString);
+        if (instant == null)
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Invalid expiry time. Use ISO-8601, for example 2026-12-30T02:00:00Z");
+        this.expireAt = Timestamp.from(instant);
+    }
+
+    /** Size and SHA-256 of an uploaded file, for pastes of type FILE. */
+    public void setFileMetadata(long size, String sha256) {
+        this.content = "";
+        this.storageType = StorageType.DATABASE;
+        this.length = (int) Math.min(size, Integer.MAX_VALUE);
+        this.hash = sha256;
+    }
+
+    public boolean isFile() {
+        return type == Type.FILE;
+    }
+
+    public PasteFile getFile() {
+        return isFile() ? PasteFile.forPaste(key) : null;
     }
 
     public Type getType() {
@@ -346,7 +369,8 @@ public class Paste extends Model {
         super.save();
 
         boolean bigEnoughForS3 = content != null && content.length() > Pastefy.getInstance().getConfig().getInt("minio.pastesize.threshold", -1);
-        if (Pastefy.getInstance().isMinioEnabled() && (storageType == StorageType.S3 || bigEnoughForS3)) {
+        // File pastes keep their bytes in the upload directory, so there is no text to move to S3
+        if (Pastefy.getInstance().isMinioEnabled() && type != Type.FILE && (storageType == StorageType.S3 || bigEnoughForS3)) {
             Pastefy.getInstance().executeAsync(() -> MinioPaste.store(this));
         }
 
@@ -372,6 +396,13 @@ public class Paste extends Model {
 
         if (storageType == StorageType.S3) {
             Pastefy.getInstance().executeAsync(() -> MinioPaste.delete(this));
+        }
+        if (type == Type.FILE) {
+            PasteFile file = PasteFile.forPaste(key);
+            if (file != null) {
+                Pastefy.getInstance().getFileStorage().delete(file.storagePath);
+                file.delete();
+            }
         }
         if (indexedInElastic != null && indexedInElastic) {
             Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(this));
@@ -415,7 +446,8 @@ public class Paste extends Model {
 
     public enum Type {
         PASTE,
-        MULTI_PASTE
+        MULTI_PASTE,
+        FILE
     }
 
 

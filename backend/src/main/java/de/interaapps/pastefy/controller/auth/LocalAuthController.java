@@ -57,7 +57,7 @@ public class LocalAuthController extends HttpController {
 
         AuthKey authKey = new AuthKey();
         authKey.userId = user.id;
-        authKey.type = AuthKey.Type.USER;
+        Pastefy.getInstance().getSessionPolicy().start(authKey, request.remember);
         authKey.save();
 
         LocalAuthResponse response = new LocalAuthResponse();
@@ -148,7 +148,8 @@ public class LocalAuthController extends HttpController {
 
         AuthKey authKey = new AuthKey();
         authKey.userId = user.id;
-        authKey.type = AuthKey.Type.USER;
+        // A new account starts with a session that ends when the browser closes
+        Pastefy.getInstance().getSessionPolicy().start(authKey, false);
         authKey.save();
 
         LocalAuthResponse response = new LocalAuthResponse();

@@ -7,7 +7,18 @@ import Select from 'primevue/select'
 import Button from 'primevue/button'
 import Message from 'primevue/message'
 import ButtonGroup from 'primevue/buttongroup'
+import SelectButton from 'primevue/selectbutton'
+import ProgressBar from 'primevue/progressbar'
 import { computed, ref, watch } from 'vue'
+import { useTranslation } from 'i18next-vue'
+import {
+  currentTimeZone,
+  fromZonedWallClock,
+  parseTimestamp,
+  timeZoneName,
+  toZonedWallClock,
+} from '@/utils/time.ts'
+import { formatBytes } from '@/utils/files.ts'
 
 import Codemirror from 'codemirror-editor-vue3'
 
@@ -111,9 +122,93 @@ watch(
 )
 
 const showSettings = ref(false)
+const { t } = useTranslation()
+
+// File uploads
+const maxUploadSize = computed(() => appInfo.appInfo?.file_upload_max_size || 0)
+const uploadsEnabled = computed(() => maxUploadSize.value > 0)
+const isFileMode = computed(() => currentPaste.type === 'FILE')
+const showModeSwitch = computed(
+  () =>
+    uploadsEnabled.value &&
+    !currentPaste.currentId &&
+    !currentPaste.forkedFrom &&
+    currentPaste.type !== 'MULTI_PASTE',
+)
+const mode = computed({
+  get: () => (isFileMode.value ? 'file' : 'text'),
+  set: (value: 'text' | 'file' | null) => {
+    if (value) currentPaste.setMode(value)
+  },
+})
+const modeOptions = computed(() => [
+  { label: t('upload.modeText'), value: 'text', icon: 'ti ti-file-text' },
+  { label: t('upload.modeFile'), value: 'file', icon: 'ti ti-upload' },
+])
+const dragOver = ref(false)
+const uploadProgress = ref<number | undefined>(undefined)
+const uploadError = ref<string | undefined>(undefined)
+const fileTooLarge = computed(
+  () =>
+    !!currentPaste.file && maxUploadSize.value > 0 && currentPaste.file.size > maxUploadSize.value,
+)
+const chooseFile = (file: File | undefined) => {
+  uploadError.value = undefined
+  currentPaste.chooseFile(file)
+}
+const onFileInput = (e: Event) => {
+  const input = e.target as HTMLInputElement
+  chooseFile(input.files?.[0])
+  input.value = ''
+}
+const onDrop = (e: DragEvent) => {
+  dragOver.value = false
+  chooseFile(e.dataTransfer?.files?.[0])
+}
+const canSubmit = computed(() => {
+  if (isFileMode.value)
+    return !!currentPaste.currentId || (!!currentPaste.file && !fileTooLarge.value)
+  return !!currentPaste.contents
+})
+const submitHint = computed(() => {
+  if (canSubmit.value) return undefined
+  if (isFileMode.value)
+    return fileTooLarge.value ? t('upload.tooLargeShort') : t('upload.chooseFirst')
+  return t('paste.enterContentsFirst')
+})
+
+// The expiry picker shows times in the time zone from account settings (or this browser's)
+const expiryZoneLabel = computed(() => `${currentTimeZone()} (${timeZoneName()})`)
+const expiryPickerValue = computed(() => {
+  const date = parseTimestamp(currentPaste.expiresAt)
+  return date ? toZonedWallClock(date) : undefined
+})
+const expiryMinDate = computed(() => toZonedWallClock(new Date()))
+const setExpiryFromPicker = (date: unknown) => {
+  currentPaste.expiresAt = date instanceof Date ? fromZonedWallClock(date).toISOString() : undefined
+}
 
 const { execute: submitPaste, isLoading: isPasting } = useAsyncState(
   async () => {
+    if (isFileMode.value && !currentPaste.currentId) {
+      if (!currentPaste.file || fileTooLarge.value) return
+      uploadError.value = undefined
+      uploadProgress.value = 0
+      try {
+        const paste = await currentPaste.uploadFile((fraction) => {
+          uploadProgress.value = Math.round(fraction * 100)
+        })
+        router.push({ name: 'paste', params: { paste: paste.id } })
+        currentPaste.clear()
+      } catch (e) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        uploadError.value = (e as any)?.response?.data?.message || t('upload.failed')
+      } finally {
+        uploadProgress.value = undefined
+      }
+      return
+    }
+
     if (currentPaste.currentId) {
       await client.put(`/api/v2/paste/${currentPaste.currentId}`, currentPaste.toPaste())
       currentPaste.clear()
@@ -344,12 +439,35 @@ const previewInfo = computed(() => {
     </span>
   </div>
   <form @submit.prevent="() => submitPaste()" v-else class="flex w-full flex-col gap-2">
+    <SelectButton
+      v-if="showModeSwitch"
+      v-model="mode"
+      :options="modeOptions"
+      option-label="label"
+      option-value="value"
+      :allow-empty="false"
+      size="small"
+      fluid
+      :aria-label="$t('upload.modeLabel')"
+    >
+      <template #option="{ option }">
+        <i :class="option.icon" />
+        <span>{{ option.label }}</span>
+      </template>
+    </SelectButton>
     <div class="relative">
       <InputText
         size="small"
         v-model="currentPaste.title"
         fluid
-        :placeholder="currentPaste.type === 'MULTI_PASTE' ? 'title' : 'file.js'"
+        :placeholder="
+          isFileMode
+            ? $t('upload.titlePlaceholder')
+            : currentPaste.type === 'MULTI_PASTE'
+              ? 'title'
+              : 'file.js'
+        "
+        :aria-label="$t('upload.titleLabel')"
         variant="outlined"
         class="pr-[2.3rem]"
       />
@@ -420,7 +538,77 @@ const previewInfo = computed(() => {
       </div>
     </div>
 
-    <Teleport :disabled="!isFullscreen" to="body">
+    <div v-if="isFileMode" class="flex flex-col gap-2">
+      <div
+        v-if="currentPaste.currentId && currentPaste.existingFile"
+        class="flex items-center gap-2 rounded-md border border-neutral-400 p-2 text-sm dark:border-neutral-600"
+      >
+        <i class="ti ti-file text-2xl opacity-70" />
+        <div class="flex min-w-0 flex-col">
+          <span class="truncate font-medium">{{ currentPaste.existingFile.name }}</span>
+          <span class="text-xs opacity-60">
+            {{ formatBytes(currentPaste.existingFile.size) }} · {{ $t('upload.cantReplace') }}
+          </span>
+        </div>
+      </div>
+      <div
+        v-else-if="currentPaste.file"
+        class="flex items-center gap-2 rounded-md border p-2 text-sm"
+        :class="
+          fileTooLarge
+            ? 'border-red-500 dark:border-red-400'
+            : 'border-neutral-400 dark:border-neutral-600'
+        "
+      >
+        <i class="ti ti-file text-2xl opacity-70" />
+        <div class="flex min-w-0 grow flex-col">
+          <span class="truncate font-medium">{{ currentPaste.file.name }}</span>
+          <span class="text-xs opacity-60">{{ formatBytes(currentPaste.file.size) }}</span>
+        </div>
+        <Button
+          icon="ti ti-x text-lg"
+          size="small"
+          severity="contrast"
+          text
+          rounded
+          :aria-label="$t('upload.remove')"
+          v-tooltip.bottom="{ value: $t('upload.remove'), showDelay: 500 }"
+          @click="currentPaste.removeFile()"
+        />
+      </div>
+      <span v-if="fileTooLarge" role="alert" class="text-sm text-red-600 dark:text-red-400">
+        {{
+          $t('upload.tooLarge', {
+            size: formatBytes(currentPaste.file?.size),
+            limit: formatBytes(maxUploadSize),
+          })
+        }}
+      </span>
+      <label
+        v-if="!currentPaste.currentId && !currentPaste.file"
+        class="focus-within:ring-primary-500 flex h-[200px] cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-dashed p-4 text-center transition-colors focus-within:ring-2"
+        :class="
+          dragOver
+            ? 'border-primary-500 bg-primary-500/10'
+            : 'border-neutral-400 hover:bg-neutral-100 dark:border-neutral-600 dark:hover:bg-neutral-800'
+        "
+        @dragover.prevent="dragOver = true"
+        @dragleave="dragOver = false"
+        @drop.prevent="onDrop"
+      >
+        <i class="ti ti-upload text-3xl opacity-60" />
+        <span class="font-medium">{{ $t('upload.dropHere') }}</span>
+        <span class="text-primary-600 dark:text-primary-400 text-sm underline">{{
+          $t('upload.chooseFile')
+        }}</span>
+        <span class="text-xs opacity-60">{{
+          $t('upload.limit', { limit: formatBytes(maxUploadSize) })
+        }}</span>
+        <input type="file" class="sr-only" @change="onFileInput" />
+      </label>
+    </div>
+
+    <Teleport v-else :disabled="!isFullscreen" to="body">
       <div
         :class="`relative ${isFullscreen ? `!fixed top-0 ${config.sideBarShown ? 'left-[340px] w-[calc(100%-340px)]' : 'left-[0px] w-full'} h-full` : ''} ${showPreview ? 'grid grid-cols-2' : ''}`"
       >
@@ -494,13 +682,15 @@ const previewInfo = computed(() => {
         </template>
       </Select>
 
+      <span v-if="isFileMode" class="text-xs opacity-60">{{ $t('upload.noEncryption') }}</span>
       <InputText
+        v-if="!isFileMode"
         :placeholder="$t('paste.passwordOptional')"
         fluid
         size="small"
         v-model="currentPaste.password"
       />
-      <div class="flex items-center gap-2">
+      <div v-if="!isFileMode" class="flex items-center gap-2">
         <Checkbox
           v-if="currentPaste.password"
           id="is-encrypted"
@@ -525,18 +715,16 @@ const previewInfo = computed(() => {
         <DatePicker
           size="small"
           fluid
-          :model-value="currentPaste.expiresAt ? new Date(currentPaste.expiresAt) : undefined"
-          :min-date="new Date()"
+          :model-value="expiryPickerValue"
+          :min-date="expiryMinDate"
           show-icon
           show-time
-          @update:model-value="
-            (date) =>
-              (currentPaste.expiresAt = (date as Date)
-                ?.toISOString()
-                .replace('T', ' ')
-                .replace('Z', ''))
-          "
+          :aria-describedby="'expiry-zone'"
+          @update:model-value="setExpiryFromPicker"
         />
+        <span id="expiry-zone" class="mt-1 block text-xs opacity-60">
+          {{ $t('time.shownIn', { zone: expiryZoneLabel }) }}
+        </span>
       </div>
 
       <TreeSelect
@@ -566,7 +754,7 @@ const previewInfo = computed(() => {
         "
       />
 
-      <div class="flex items-center gap-2" v-if="appInfo.appInfo?.ai_enabled">
+      <div class="flex items-center gap-2" v-if="appInfo.appInfo?.ai_enabled && !isFileMode">
         <Checkbox id="ai-checkbox" v-model="currentPaste.ai" binary size="small" />
         <label for="ai-checkbox" class="text-sm">{{ $t('paste.addMetadataWithAi') }}</label>
       </div>
@@ -613,14 +801,16 @@ const previewInfo = computed(() => {
 
     <div class="flex w-full gap-1">
       <Button
-        :label="$t(currentPaste.currentId ? 'paste.edit' : 'paste.submit')"
+        :label="
+          $t(currentPaste.currentId ? 'paste.edit' : isFileMode ? 'upload.submit' : 'paste.submit')
+        "
         fluid
         class="text-white"
-        :disabled="!currentPaste.contents"
+        :disabled="!canSubmit"
         size="small"
         type="submit"
         :loading="isPasting"
-        v-tooltip.bottom="!currentPaste.contents ? $t('paste.enterContentsFirst') : undefined"
+        v-tooltip.bottom="submitHint"
       />
       <div>
         <Button
@@ -634,11 +824,35 @@ const previewInfo = computed(() => {
       </div>
     </div>
 
-    <Message v-if="isUrl" size="small" severity="info" closable @close="ignoreUrlCheck = true">
+    <ProgressBar
+      v-if="uploadProgress !== undefined"
+      :value="uploadProgress"
+      class="h-4 text-xs"
+      :aria-label="$t('upload.progress')"
+    />
+    <Message
+      v-if="uploadError"
+      size="small"
+      severity="error"
+      closable
+      @close="uploadError = undefined"
+    >
+      <span class="text-sm" role="alert">{{ uploadError }}</span>
+    </Message>
+
+    <Message
+      v-if="isUrl && !isFileMode"
+      size="small"
+      severity="info"
+      closable
+      @close="ignoreUrlCheck = true"
+    >
       <span class="text-sm">
         {{ $t('components.createPaste.detectedUrlYouMayWannaUse') }}
-        <a target="_blank" href="https://puny.be" class="underline">{{ $t('components.createPaste.punyshort') }}</a> for shortening
-        urls.
+        <a target="_blank" href="https://puny.be" class="underline">{{
+          $t('components.createPaste.punyshort')
+        }}</a>
+        for shortening urls.
       </span>
     </Message>
   </form>

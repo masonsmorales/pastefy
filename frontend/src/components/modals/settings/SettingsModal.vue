@@ -11,8 +11,8 @@ import { useCurrentUserStore } from '@/stores/current-user.ts'
 const visible = defineModel<boolean>('visible')
 const { settingsTab: tab } = storeToRefs(useAppStore())
 const currentUserStore = useCurrentUserStore()
-// The Account tab is for local accounts (password lives here); OAuth accounts manage theirs at the provider
-const showAccount = computed(() => currentUserStore.user?.auth_type === 'local')
+// The Account tab is for anyone signed in (time zone); local accounts also change their password there
+const showAccount = computed(() => !!currentUserStore.user?.logged_in)
 </script>
 <template>
   <Dialog

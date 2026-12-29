@@ -6,8 +6,11 @@ import { ref } from 'vue'
 import { useTranslation } from 'i18next-vue'
 import { useToast } from 'primevue/usetoast'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
+import TimeZoneSetting from '@/components/modals/settings/TimeZoneSetting.vue'
+import { computed } from 'vue'
 
 const currentUserStore = useCurrentUserStore()
+const isLocal = computed(() => currentUserStore.user?.auth_type === 'local')
 const { t } = useTranslation()
 const toast = useToast()
 
@@ -54,50 +57,54 @@ async function submit() {
       <span class="font-medium">{{ currentUserStore.user?.email }}</span>
     </div>
     <Divider />
-    <form class="flex flex-col gap-3" @submit.prevent="submit">
-      <h3 class="font-bold">{{ $t('auth.local.changeTitle') }}</h3>
-      <label class="flex flex-col gap-1">
-        <span>{{ $t('auth.local.currentPassword') }}</span>
-        <Password
-          v-model="currentPassword"
-          :feedback="false"
-          :input-props="{ autocomplete: 'current-password', required: true }"
-          toggle-mask
+    <TimeZoneSetting />
+    <template v-if="isLocal">
+      <Divider />
+      <form class="flex flex-col gap-3" @submit.prevent="submit">
+        <h3 class="font-bold">{{ $t('auth.local.changeTitle') }}</h3>
+        <label class="flex flex-col gap-1">
+          <span>{{ $t('auth.local.currentPassword') }}</span>
+          <Password
+            v-model="currentPassword"
+            :feedback="false"
+            :input-props="{ autocomplete: 'current-password', required: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span>{{ $t('auth.local.newPassword') }}</span>
+          <Password
+            v-model="newPassword"
+            :feedback="false"
+            :input-props="{ autocomplete: 'new-password', required: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <label class="flex flex-col gap-1">
+          <span>{{ $t('auth.local.confirmPassword') }}</span>
+          <Password
+            v-model="confirmPassword"
+            :feedback="false"
+            :input-props="{ autocomplete: 'new-password', required: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</span>
+        <Button
+          type="submit"
+          :label="$t('auth.local.changeSubmit')"
+          :loading="loading"
+          severity="contrast"
           size="small"
-          fluid
+          class="self-start"
         />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span>{{ $t('auth.local.newPassword') }}</span>
-        <Password
-          v-model="newPassword"
-          :feedback="false"
-          :input-props="{ autocomplete: 'new-password', required: true }"
-          toggle-mask
-          size="small"
-          fluid
-        />
-      </label>
-      <label class="flex flex-col gap-1">
-        <span>{{ $t('auth.local.confirmPassword') }}</span>
-        <Password
-          v-model="confirmPassword"
-          :feedback="false"
-          :input-props="{ autocomplete: 'new-password', required: true }"
-          toggle-mask
-          size="small"
-          fluid
-        />
-      </label>
-      <span v-if="error" role="alert" class="text-red-600 dark:text-red-400">{{ error }}</span>
-      <Button
-        type="submit"
-        :label="$t('auth.local.changeSubmit')"
-        :loading="loading"
-        severity="contrast"
-        size="small"
-        class="self-start"
-      />
-    </form>
+      </form>
+    </template>
   </div>
 </template>

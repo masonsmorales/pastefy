@@ -4,6 +4,8 @@ import InputText from 'primevue/inputtext'
 import Password from 'primevue/password'
 import Button from 'primevue/button'
 import Divider from 'primevue/divider'
+import Checkbox from 'primevue/checkbox'
+import { useAppInfoStore } from '@/stores/app-info.ts'
 import { computed, ref, watch } from 'vue'
 import { useTranslation } from 'i18next-vue'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
@@ -19,6 +21,12 @@ const username = ref('')
 const email = ref('')
 const password = ref('')
 const code = ref('')
+// "Remember me" is off by default. It applies to the password form and to the provider buttons below it.
+const remember = ref(false)
+const appInfoStore = useAppInfoStore()
+const rememberDays = computed(() => appInfoStore.appInfo?.remember_me_days || 30)
+const oauthHref = (authType: string) =>
+  `/api/v2/auth/oauth2/${authType}${remember.value ? '?remember=true' : ''}`
 const loading = ref(false)
 const error = ref<string | undefined>(undefined)
 const info = ref<string | undefined>(undefined)
@@ -58,6 +66,7 @@ watch(visible, (v) => {
   if (!v) {
     password.value = ''
     code.value = ''
+    remember.value = false
     error.value = undefined
     info.value = undefined
   }
@@ -82,7 +91,7 @@ async function run(action: () => Promise<void>, fallback: string) {
 
 const submitLogin = () =>
   run(async () => {
-    await currentUserStore.loginLocal(username.value, password.value)
+    await currentUserStore.loginLocal(username.value, password.value, remember.value)
     password.value = ''
     visible.value = false
   }, t('auth.local.failed'))
@@ -147,6 +156,23 @@ const submitNewPassword = () =>
             fluid
           />
         </label>
+        <div class="flex flex-col gap-0.5">
+          <div class="flex items-center gap-2">
+            <Checkbox
+              v-model="remember"
+              input-id="remember-me"
+              binary
+              size="small"
+              aria-describedby="remember-me-hint"
+            />
+            <label for="remember-me" class="text-sm">{{ $t('auth.rememberMe') }}</label>
+          </div>
+          <span id="remember-me-hint" class="text-xs opacity-60">
+            {{
+              remember ? $t('auth.rememberMeOn', { days: rememberDays }) : $t('auth.rememberMeOff')
+            }}
+          </span>
+        </div>
         <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
           {{ error }}
         </span>
@@ -360,10 +386,29 @@ const submitNewPassword = () =>
     <template v-if="mode === 'login'">
       <Divider v-if="currentUserStore.localAuthEnabled && currentUserStore.authTypes.length" />
 
+      <!-- Without local sign-in the checkbox sits above the provider buttons -->
+      <div v-if="!currentUserStore.localAuthEnabled" class="mb-3 flex flex-col gap-0.5">
+        <div class="flex items-center gap-2">
+          <Checkbox
+            v-model="remember"
+            input-id="remember-me-oauth"
+            binary
+            size="small"
+            aria-describedby="remember-me-oauth-hint"
+          />
+          <label for="remember-me-oauth" class="text-sm">{{ $t('auth.rememberMe') }}</label>
+        </div>
+        <span id="remember-me-oauth-hint" class="text-xs opacity-60">
+          {{
+            remember ? $t('auth.rememberMeOn', { days: rememberDays }) : $t('auth.rememberMeOff')
+          }}
+        </span>
+      </div>
+
       <div class="flex flex-wrap justify-center gap-2">
         <a
           v-for="authType of currentUserStore.authTypes"
-          :href="`/api/v2/auth/oauth2/${authType}`"
+          :href="oauthHref(authType)"
           :key="authType"
           class="flex aspect-square w-[6rem] flex-col items-center justify-center gap-2 rounded-xl border border-neutral-300 p-4 dark:border-neutral-700"
         >

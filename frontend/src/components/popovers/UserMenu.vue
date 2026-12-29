@@ -109,7 +109,7 @@ const emit = defineEmits(['elementClicked'])
     @click="emit('elementClicked')"
   />
   <Button
-    v-if="currentUserStore.user?.logged_in && currentUserStore.user.auth_type === 'local'"
+    v-if="currentUserStore.user?.logged_in && currentUserStore.user.auth_type !== 'interaapps'"
     text
     icon="ti ti-user text-lg"
     :label="$t('auth.accountSettings')"

@@ -56,8 +56,11 @@ This fork of [interaapps/pastefy](https://github.com/interaapps/pastefy) adds:
 5. **Admin delete everywhere**: admins see a trash icon on every paste card (Explore, tags, search, profiles, folders, stars, the admin list) and on the paste page, including anonymous public pastes. The server checks the admin role on every delete.
 6. **Expiry prefill**: turning on "Expires" fills in 24 hours from now instead of leaving the date blank.
 7. **Community tagging**: any signed-in user can add, change or remove tags on any public paste, and on any paste they own whatever its visibility. The server enforces this.
+8. **File uploads** next to text pastes, up to 10 MB by default (`PASTEFY_UPLOAD_MAX_SIZE`), with the same title, tags, visibility, expiry, folders, comments and stars as a paste.
+9. **Time zones**: every signed-in user can pick a time zone in **Settings → Account**. Every time in the web interface shows its zone (for example `Dec 28, 2026, 6:13 PM PST`), and every server log line starts with a full timestamp and zone.
+10. **Remember me** on sign-in, off by default. Without it, the session ends when the browser closes or after 30 minutes without activity; with it, it lasts 30 days. Signing out ends the session on the server.
 
-See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0.0**: the switch to Public-by-default changes what existing API and `curl` clients get, so it's a major version under [Semantic Versioning](https://semver.org/).
+See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0.0**: the switch to Public-by-default changes what existing API and `curl` clients get, and API timestamps are now ISO-8601 in UTC, so it's a major version under [Semantic Versioning](https://semver.org/).
 
 ### How sign-in is secured
 
@@ -156,9 +159,62 @@ SMTP_FROM=Pastefy <pastefy@example.com>
 
 With `starttls` and `ssl`, the server's certificate and hostname are checked. Gmail and Microsoft 365 need an app password or an SMTP relay service; most transactional mail services (for example Amazon SES, Mailgun, Postmark or SendGrid) give you SMTP credentials to put here.
 
+### File uploads
+
+The editor has a **Text / File** switch. In **File** mode you drop a file on the box or choose one, and it gets the same title (the file name by default), visibility, expiry, folder and tags as a paste. Uploaded files can't be password protected or encrypted. The paste page shows the file's name, size, type and SHA-256 with a **Download** button, and a preview for PNG, JPEG, GIF and WebP images. The owner can change a file paste's details later, but not replace the file.
+
+```properties
+PASTEFY_UPLOAD_MAX_SIZE=10MB   # per file; accepts KB, MB, GB (binary: 1 MB = 1,048,576 bytes) or plain bytes; 0 turns uploads off
+PASTEFY_UPLOAD_DIR=uploads     # where files are stored; /uploads in the Docker image unless you set it
+```
+
+Files are kept on disk, so mount `PASTEFY_UPLOAD_DIR` on a volume (`docker-compose.yml` does this). They are not stored in MinIO or S3, even when MinIO is configured for pastes.
+
+From the API or a script:
+```bash
+curl -H "Authorization: Bearer $PASTEFY_API_KEY" \
+  -F file=@report.pdf -F visibility=UNLISTED -F tags=reports,q4 -F expire_at=2027-01-31T00:00:00Z \
+  https://paste.example.com/api/v2/paste/file
+# Download: GET /api/v2/paste/{id}/file  (the paste's raw URL serves the file too)
+```
+
+How uploaded files are kept from running in the browser:
+- The size limit is enforced on the server: a request that declares a larger body is refused before it is read, and the body is counted as it arrives, so a request without `Content-Length` is cut off too.
+- Downloads always come with `Content-Disposition: attachment`, `Content-Type: application/octet-stream`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; sandbox` and `Cross-Origin-Resource-Policy: same-origin`, so a browser saves the file instead of rendering it in Pastefy's origin.
+- Only PNG, JPEG, GIF and WebP are ever shown inline, and only when the file's first bytes say so; the uploader's declared type is never used to serve the file. SVG, HTML and everything else are download only.
+- Files are stored under a path built from the paste ID, never from the uploaded file name. The name is cleaned (folders, control characters and text-direction characters removed) and only used for display and the download name. The upload directory is readable by its owner only, and partial uploads are deleted.
+- Deleting a paste, or its expiry, deletes the file.
+
+For more isolation you can serve Pastefy from its own domain, separate from other sites you host, so that a downloaded file opened later can't reach their cookies.
+
+### Time zones
+
+Signed-in users pick a time zone in **Settings → Account** (also **Account settings** in the user menu). **Automatic** follows the device's zone, and signed-out visitors always see their device's zone. Every time in the web interface shows its zone after it, and the expiry picker shows times in that zone and names it. Analytics charts show hours in your zone and longer periods as UTC dates, because they're counted in UTC.
+
+The API sends every timestamp as ISO-8601 in UTC, for example `2026-12-29T02:13:00Z`. `expire_at` accepts ISO-8601 with an offset (`2026-12-30T02:00:00Z` or `2026-12-29T18:00:00-08:00`); the older `2026-12-30 02:00:00` form still works and is read in the server's time zone.
+
+Server log lines start with a full timestamp and zone, for example `2026-12-28T18:13:00.123-08:00[America/Los_Angeles]`. The zone is the server's (UTC in the Docker image). To log in another zone, set `PASTEFY_LOG_TIMEZONE` to an IANA name such as `America/Los_Angeles`. This must be a real environment variable, not a `.env` entry, because logging starts before `.env` is read. Don't change the server's `TZ` on an existing install to get local log times: the database driver reads stored times in the server's zone, so every stored time would shift.
+
+### Sessions and Remember me
+
+The sign-in dialog has **Remember me**, off by default. It applies to the password form and to the Google, Microsoft and other provider buttons.
+
+| | Remember me off (default) | Remember me on |
+|---|---|---|
+| Kept by the browser | Until the browser closes (a cookie with no expiry date, shared by all tabs) | Across restarts (local storage) |
+| Ended by the server | After `PASTEFY_SESSION_IDLE_MINUTES` without a request (default 30), or `PASTEFY_SESSION_MAX_HOURS` after sign-in (default 12) | `PASTEFY_REMEMBER_ME_DAYS` after sign-in (default 30) |
+
+- **Sign out** ends the session on the server, so a copied key stops working.
+- Changing or resetting a password ends all other sessions, remembered ones included.
+- API keys aren't affected by these limits.
+- A new account starts with a session that isn't remembered.
+- Sessions created before 7.0.0 had no end date. After the upgrade they are treated as remembered, and end 30 days after their first use.
+- The browser-session cookie holds the same key that's sent in the `Authorization` header. The server never reads it, so it can't be used for cross-site requests. It is `SameSite=Strict`, and `Secure` on https.
+- For provider sign-in, the choice is carried through the provider's redirect in a 10-minute `HttpOnly`, `SameSite=Lax` cookie.
+
 ### Upgrading an existing Pastefy database
 
-Start the fork with `PASTEFY_AUTOMIGRATE` left at its default (`true`). It adds the `password_hash` column, the new `MICROSOFT` and `LOCAL` values to `pastefy_users.auth_provider`, and the `pastefy_password_reset_codes` table. The admin account is created on the first start, as described above. Existing Google users keep their accounts, because Google's OIDC subject is the same ID the old Google login stored.
+Start the fork with `PASTEFY_AUTOMIGRATE` left at its default (`true`). It adds the `password_hash` and `time_zone` columns to `pastefy_users`, the new `MICROSOFT` and `LOCAL` values to `pastefy_users.auth_provider`, the `remember`, `expires_at` and `last_used_at` columns to `pastefy_auth_keys`, and the `pastefy_password_reset_codes` and `pastefy_paste_files` tables. The admin account is created on the first start, as described above. Existing Google users keep their accounts, because Google's OIDC subject is the same ID the old Google login stored.
 
 Pending Google and Microsoft logins are kept in memory for 10 minutes. If you run more than one instance behind a load balancer, use sticky sessions.
 

@@ -44,6 +44,12 @@ public class RawController extends HttpController {
             Pastefy.getInstance().getAnalyticsService().track(exchange, paste, user, de.interaapps.pastefy.analytics.AnalyticsService.VisitType.RAW);
         }
 
+        if (paste.isFile()) {
+            // Uploaded files are always sent as a download from the raw URL
+            PasteFileController.sendFile(exchange, paste, false);
+            return "";
+        }
+
         if (exchange.query("part") != null && paste.getType() == Paste.Type.MULTI_PASTE) {
             AbstractObject part = paste.getMultiPasteParts()
                     .stream()

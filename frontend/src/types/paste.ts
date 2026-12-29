@@ -1,6 +1,6 @@
 import type { PublicUser } from '@/types/user.ts'
 
-export type PasteType = 'PASTE' | 'MULTI_PASTE'
+export type PasteType = 'PASTE' | 'MULTI_PASTE' | 'FILE'
 export type PasteVisibility = 'PUBLIC' | 'PRIVATE' | 'UNLISTED'
 
 export type PasteAiInfo = {
@@ -32,6 +32,18 @@ export type Paste = {
 
   ai?: boolean
   ai_info?: PasteAiInfo
+  file?: PasteFileInfo
+}
+
+/** The uploaded file behind a paste of type FILE. */
+export type PasteFileInfo = {
+  name: string
+  size: number
+  content_type?: string
+  /** Raster image (PNG, JPEG, GIF, WebP) the paste page may preview. */
+  previewable: boolean
+  sha256?: string
+  download_url?: string
 }
 
 export type MultiPastePart = {

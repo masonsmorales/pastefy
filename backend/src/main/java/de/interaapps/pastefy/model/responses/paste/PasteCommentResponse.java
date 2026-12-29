@@ -25,7 +25,7 @@ public class PasteCommentResponse {
         parentId = comment.getParentId();
         lineFrom = comment.getLineFrom();
         lineTo = comment.getLineTo();
-        createdAt = comment.createdAt.toString();
+        createdAt = de.interaapps.pastefy.helper.time.TimeFormat.iso(comment.createdAt);
 
         User commentUser = comment.getUser();
         if (commentUser != null) {

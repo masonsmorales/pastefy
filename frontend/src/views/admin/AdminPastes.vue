@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import { useTranslation } from 'i18next-vue'
 import { computed, watch } from 'vue'
 import { useAsyncState, useDebounceFn, useTitle } from '@vueuse/core'
@@ -133,7 +134,7 @@ const deletePaste = async (id?: string) => {
 
 const formatDate = (value?: string) => {
   if (!value) return t('common.unknownDate')
-  return new Date(value.replace(' ', 'T')).toLocaleString()
+  return formatDateTime(value)
 }
 </script>
 <template>

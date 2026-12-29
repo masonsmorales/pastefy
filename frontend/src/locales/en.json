@@ -47,7 +47,15 @@
     "defaultVisibility": "Default Visibility",
     "language": "Language",
     "browserLanguage": "Browser language",
-    "account": "Account"
+    "account": "Account",
+    "timeZone": {
+      "title": "Time zone",
+      "automatic": "Automatic: this device ({{zone}})",
+      "search": "Search by city or UTC offset",
+      "preview": "Times will look like: {{example}}",
+      "saved": "Time zone saved",
+      "saveFailed": "Couldn't save the time zone. Please try again."
+    }
   },
   "nav": {
     "home": "Home",
@@ -100,7 +108,10 @@
       "usernameHint": "3 to 32 characters: letters, numbers, dots, dashes and underscores.",
       "step": "Step {{step}} of {{total}}",
       "codeSent": "If {{email}} has an account, we've sent it a reset code. It expires in 15 minutes."
-    }
+    },
+    "rememberMe": "Remember me",
+    "rememberMeOn": "Keeps you signed in on this device for {{days}} days. Leave it off on a shared computer.",
+    "rememberMeOff": "You'll be signed out when you close the browser or after a while without activity."
   },
   "paste": {
     "myPastes": "My Pastes",
@@ -1646,5 +1657,33 @@
       "server": "Server",
       "deploy": "Deploy"
     }
+  },
+  "time": {
+    "shownIn": "Times are in {{zone}}. Change it in Settings > Account."
+  },
+  "upload": {
+    "modeLabel": "Paste text or upload a file",
+    "modeText": "Text",
+    "modeFile": "File",
+    "titleLabel": "Title",
+    "titlePlaceholder": "Title (defaults to the file name)",
+    "dropHere": "Drop a file here",
+    "chooseFile": "or choose one",
+    "limit": "Up to {{limit}}",
+    "remove": "Remove file",
+    "tooLarge": "This file is {{size}}. The limit is {{limit}}.",
+    "tooLargeShort": "The file is over the size limit",
+    "chooseFirst": "Choose a file first",
+    "submit": "Upload",
+    "progress": "Upload progress",
+    "failed": "The upload didn't go through. Please try again.",
+    "noEncryption": "Uploaded files can't be password protected or encrypted.",
+    "cantReplace": "The file can't be replaced; you can change its details",
+    "download": "Download",
+    "downloadFailed": "Couldn't download the file. Please try again.",
+    "previewAlt": "Preview of {{name}}",
+    "previewFailed": "Couldn't load the preview. You can still download the file.",
+    "noPreview": "No preview for this type of file. Download it to open it.",
+    "badge": "File"
   }
 }

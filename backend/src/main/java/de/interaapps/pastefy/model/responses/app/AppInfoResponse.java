@@ -20,6 +20,11 @@ public class AppInfoResponse {
     public boolean encryptionIsDefault;
     public boolean publicPastesEnabled;
 
+    /** Largest file upload in bytes; 0 when uploads are turned off. */
+    public long fileUploadMaxSize;
+    /** How long "Remember me" keeps someone signed in. */
+    public long rememberMeDays;
+
     public AppInfoResponse(Pastefy pastefy) {
         Config config = pastefy.getConfig();
 
@@ -38,6 +43,9 @@ public class AppInfoResponse {
         loginRequiredForCreate = pastefy.isLoginRequiredForCreate();
 
         publicPastesEnabled = pastefy.publicPastesEnabled();
+
+        fileUploadMaxSize = pastefy.getFileStorage().isEnabled() ? pastefy.getFileStorage().getMaxSize() : 0;
+        rememberMeDays = pastefy.getSessionPolicy().getRemember().toDays();
 
         String footerString = config.get("pastefy.info.custom.footer", "");
         customFooter = new HashMap<>();

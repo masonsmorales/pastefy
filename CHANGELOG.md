@@ -19,13 +19,27 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - The tag button reads "Edit tags" when you can edit them, and the editor explains how to add a tag.
 - The Settings dialog is taller, to fit the new Account tab.
 - Turning on **Expires** in the editor fills in 24 hours from now instead of leaving the date empty.
+- **BREAKING:** API timestamps (`created_at` and `expire_at` on pastes, `created_at` on comments, `created` on folders) are now ISO-8601 in UTC, for example `2026-12-29T02:13:00Z`. They used to be the server's local time with no zone (`2026-12-29 02:13:00.0`). `expire_at` now accepts ISO-8601 with an offset; the old zoneless form is still accepted and read in the server's time zone, as before.
+- Every time in the web interface shows its time zone after it, in the zone from **Settings → Account** or the device's. Analytics charts show hours in that zone and days, weeks and months as UTC dates.
+- The expiry date picker shows times in the user's time zone and names it.
+- Every server log line now starts with an ISO-8601 timestamp, offset and zone, for example `2026-12-28T18:13:00.123-08:00[America/Los_Angeles]`. This covers the app's messages, library logging and anything written to standard output or standard error.
+- Browser sessions now end. Without **Remember me** the browser forgets the key when it closes, and the server ends the session after 30 minutes without activity or 12 hours after sign-in. With **Remember me** it ends 30 days after sign-in. Sessions created before 7.0.0 are treated as remembered and end 30 days after their first use after the upgrade.
+- **Sign out** now ends the session on the server instead of only forgetting the key in the browser.
+- **Sign in** always opens the sign-in dialog, even when only one sign-in provider is set up, so that **Remember me** can be chosen.
+- **Settings → Account** is now there for every signed-in user, not only local accounts. Local accounts also see **Change password** there.
+- Error responses for client mistakes (`HTTPException`) now include a `message` field, and these 4xx errors no longer print stack traces to the log.
 
 ### Added
 - Microsoft sign-in (Microsoft identity platform v2.0, OpenID Connect). The tenant is configurable with `OAUTH2_MICROSOFT_TENANT` and defaults to `consumers` (personal Microsoft accounts).
 - Local username/password accounts, with Argon2id password hashing and login throttling (`PASTEFY_LOCAL_AUTH`).
 - An `admin` account created on start when it doesn't exist, on both fresh and migrated databases. Its password comes from `PASTEFY_LOCAL_ADMIN_PASSWORD`. If that is unset, a random password is written to an owner-only (0600) file at `PASTEFY_LOCAL_ADMIN_PASSWORD_FILE`, and the file is deleted once the password is changed.
 - `java -jar backend.jar admin set-password [--username NAME] [--stdin]` sets a local account's password from a hidden prompt or stdin. It creates the admin account if it's missing and signs that account out of its browser sessions.
-- **Settings → Account** (also **Account settings** in the user menu) for local users: shows the username and email, and has **Change password**.
+- **Settings → Account** (also **Account settings** in the user menu): shows the username and email, has the time zone setting, and for local users **Change password**.
+- File uploads in the web interface and API, as pastes of the new type `FILE`. They have the same title, tags, visibility, expiry, folder, comments and stars as text pastes. The editor has a **Text / File** switch with a drop zone, a size check and an upload progress bar. The paste page shows the file's name, size, type and SHA-256 with a **Download** button, and previews PNG, JPEG, GIF and WebP images. The owner can edit a file paste's details but not replace the file. Uploaded files can't be encrypted.
+- `PASTEFY_UPLOAD_MAX_SIZE` sets the largest upload (default `10MB`; accepts KB, MB, GB or bytes; `0` turns uploads off). `PASTEFY_UPLOAD_DIR` sets where files are stored (default `uploads`, `/uploads` in `docker-compose.yml`).
+- A time zone setting in **Settings → Account** for every signed-in user, searchable by city or UTC offset, with **Automatic** to follow the device and a preview of how times will look.
+- `PASTEFY_LOG_TIMEZONE` shows log timestamps in another zone without changing the server's zone.
+- **Remember me** on the sign-in dialog, off by default. It applies to password sign-in and to provider sign-in. `PASTEFY_SESSION_IDLE_MINUTES` (default 30), `PASTEFY_SESSION_MAX_HOURS` (default 12) and `PASTEFY_REMEMBER_ME_DAYS` (default 30) set the session lifetimes.
 - Self-service registration with username, email and password (`PASTEFY_LOCAL_REGISTRATION`), limited per IP address.
 - Password reset by an emailed one-time code: **Forgot password?**, then enter the code, then set a new password. Configure it with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`.
 - Changing or resetting a password signs out the account's other browser sessions.
@@ -38,10 +52,18 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
   - `POST /api/v2/auth/local/password-reset/request`
   - `POST /api/v2/auth/local/password-reset/verify`
   - `POST /api/v2/auth/local/password-reset/confirm`
-- `GET /api/v2/user` now reports `local_auth_enabled`, `registration_enabled` and `password_reset_enabled`, and the signed-in local user's own `email`.
-- Database: the `password_hash` column on `pastefy_users`, the `MICROSOFT` and `LOCAL` values for `auth_provider`, and a new `pastefy_password_reset_codes` table. All are added automatically when `PASTEFY_AUTOMIGRATE=true`.
+  - `POST /api/v2/paste/file` (multipart: `file`, and optionally `title`, `visibility`, `tags`, `folder`, `expire_at`)
+  - `GET /api/v2/paste/{id}/file` (the paste's raw URL serves the file too)
+  - `PUT /api/v2/user/settings` (`time_zone`)
+  - `POST /api/v2/auth/logout`
+- `POST /api/v2/auth/local/login` takes an optional `remember` flag, and provider sign-in takes `?remember=true`.
+- `GET /api/v2/user` now reports `local_auth_enabled`, `registration_enabled`, `password_reset_enabled` and `time_zone`, and the signed-in local user's own `email`. `GET /api/v2/app/info` reports `file_upload_max_size` and `remember_me_days`. Paste responses for files include a `file` object (`name`, `size`, `content_type`, `previewable`, `sha256`, `download_url`).
+- Database: the `password_hash` and `time_zone` columns on `pastefy_users`, the `MICROSOFT` and `LOCAL` values for `auth_provider`, the `remember`, `expires_at` and `last_used_at` columns on `pastefy_auth_keys`, and the new `pastefy_password_reset_codes` and `pastefy_paste_files` tables. All are added automatically when `PASTEFY_AUTOMIGRATE=true`.
 - Dependency: `org.eclipse.angus:angus-mail` 2.0.3 (Jakarta Mail) for SMTP.
-- README setup guides for Google, Microsoft, the admin account, registration and SMTP. `.env.example` and `docker-compose.yml` list the new settings.
+- README setup guides for Google, Microsoft, the admin account, registration, SMTP, file uploads, time zones and sessions. `.env.example` and `docker-compose.yml` list the new settings, and `docker-compose.yml` mounts a volume for uploads.
+
+### Fixed
+- Paste, comment and folder times were off by the difference between the server's and the browser's time zones (for example 8 hours for a UTC server and a Pacific browser), because the API sent local times with no zone. An expiry picked in the editor was off by the same amount on a server not running in UTC.
 
 ### Security
 - Google and Microsoft logins are protected against login CSRF and code interception. Each login uses a single-use `state` bound to the browser by an HttpOnly, SameSite=Lax cookie, plus PKCE S256 and a nonce. ID tokens are checked for RS256 signature (against the provider's JWKS), issuer, audience, `azp`, expiry and nonce.
@@ -49,3 +71,6 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - Password reset codes are stored only as SHA-256 hashes. They expire after 15 minutes and stop working after 5 wrong guesses. Reset requests don't reveal whether an email address has an account.
 - Password hashes are never included in API responses.
 - No secret (OAuth client secret, SMTP password or admin password) is written to the log. The generated admin password goes only to an owner-only file.
+- Uploaded files are never run or rendered from Pastefy's origin. Downloads are sent as `attachment` with `application/octet-stream`, `X-Content-Type-Options: nosniff`, a sandboxing `Content-Security-Policy` and `Cross-Origin-Resource-Policy: same-origin`. Only PNG, JPEG, GIF and WebP, recognized by their first bytes, are shown inline; SVG and HTML never are.
+- The upload size limit is enforced on the server, both from `Content-Length` and by counting the body as it's read. Files are stored under a path made from the paste ID, file names are cleaned, the upload directory is owner-only (0700), and partial uploads are deleted.
+- Browser sessions have server-side idle and absolute limits, sign-out revokes the key on the server, and password changes and resets end remembered sessions too.

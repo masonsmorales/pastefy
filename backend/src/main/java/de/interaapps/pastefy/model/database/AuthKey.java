@@ -34,6 +34,18 @@ public class AuthKey extends Model {
     @Column
     private AbstractArray scopes;
 
+    /** Browser sessions only: true when "Remember me" was ticked at sign-in. */
+    @Column
+    public Boolean remember;
+
+    /** Browser sessions only: the session ends at this time even if it is in use. */
+    @Column
+    public Timestamp expiresAt;
+
+    /** Browser sessions only: last request made with this key, updated at most once a minute. */
+    @Column
+    public Timestamp lastUsedAt;
+
     @Column
     public Timestamp createdAt;
 

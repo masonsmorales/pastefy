@@ -93,6 +93,10 @@ public class OidcLoginFlow {
                 + (secureCookies ? "; Secure" : "");
     }
 
+    public static String readCookieValue(String header, String name) {
+        return readCookie(header, name);
+    }
+
     static String readCookie(String header, String name) {
         if (header == null) return null;
         for (String part : header.split(";")) {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import Button from 'primevue/button'
 import { computed, ref } from 'vue'
 import type { PasteComment } from '@/types/paste-comment.ts'
@@ -35,7 +36,7 @@ const reply = (content: string) => {
   replying.value = false
 }
 
-const formatDate = (value: string) => new Date(value).toLocaleString()
+const formatDate = (value: string) => formatDateTime(value)
 </script>
 
 <template>

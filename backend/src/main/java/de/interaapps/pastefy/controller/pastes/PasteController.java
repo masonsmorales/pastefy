@@ -52,6 +52,9 @@ public class PasteController extends HttpController {
             authKey.checkPermission("pastes:create", "pastes:write");
 
 
+        if (request.type == Paste.Type.FILE)
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Upload files with POST /api/v2/paste/file");
+
         CreatePasteResponse response = new CreatePasteResponse();
 
         Paste paste = new Paste();
@@ -151,6 +154,12 @@ public class PasteController extends HttpController {
         }
 
         if ((paste.getUserId() != null && paste.getUserId().equals(user.getId())) || user.type == User.Type.ADMIN) {
+            // A file paste keeps its file; only its details (title, tags, visibility, expiry, folder) can change
+            if (paste.isFile() && (request.content != null || (request.type != null && request.type != Paste.Type.FILE) || Boolean.TRUE.equals(request.encrypted)))
+                throw new de.interaapps.pastefy.exceptions.HTTPException(400, "A file paste's file can't be edited. Upload a new file instead.");
+            if (!paste.isFile() && request.type == Paste.Type.FILE)
+                throw new de.interaapps.pastefy.exceptions.HTTPException(400, "A text paste can't be turned into a file paste");
+
             if (request.title != null)
                 paste.setTitle(request.title);
             if (request.content != null)

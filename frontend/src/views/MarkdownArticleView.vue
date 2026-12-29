@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate as formatZonedDate } from '@/utils/time.ts'
 import { useTranslation } from 'i18next-vue'
 import { computed, ref, watch } from 'vue'
 import { useAsyncState, useTitle } from '@vueuse/core'
@@ -53,14 +54,7 @@ const isMarkdownPaste = computed(() => {
   return markdownParts.value.length > 0
 })
 
-const formatDate = (value?: string) => {
-  if (!value) return ''
-  return new Date(value.replace(' ', 'T')).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  })
-}
+const formatDate = (value?: string) => formatZonedDate(value)
 
 const toArticleLabel = (value?: string) => {
   if (!value) return t('views.markdownArticleView.untitled')
@@ -139,7 +133,9 @@ const { isLoading, error } = useAsyncState(async () => {
       @submit.prevent="decrypt"
     >
       <i class="ti ti-lock text-5xl opacity-60" />
-      <h1 class="text-2xl font-bold">{{ $t('views.markdownArticleView.thisArticleIsEncrypted') }}</h1>
+      <h1 class="text-2xl font-bold">
+        {{ $t('views.markdownArticleView.thisArticleIsEncrypted') }}
+      </h1>
       <p class="text-sm text-neutral-500 dark:text-neutral-400">
         Add the password to the URL hash or unlock it here to view the markdown article.
       </p>

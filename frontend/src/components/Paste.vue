@@ -31,6 +31,8 @@ import PasteAiSummary from '@/components/PasteAiSummary.vue'
 import SeverityScore from '@/components/paste/SeverityScore.vue'
 import PasteComments from '@/components/paste/PasteComments.vue'
 import type { PasteCommentMarker } from '@/types/paste-comment.ts'
+import PasteFileView from '@/components/paste/PasteFileView.vue'
+import { downloadPasteFile } from '@/utils/files.ts'
 const Highlighted = defineAsyncComponent(() => import('@/components/Highlighted.vue'))
 
 const props = defineProps<{
@@ -169,7 +171,15 @@ const deletePaste = () => {
   })
 }
 
+const isFile = computed(() => paste.value?.type === 'FILE')
+
 const download = () => {
+  if (isFile.value && paste.value) {
+    downloadPasteFile(paste.value).catch(() =>
+      tagsToast.add({ severity: 'error', summary: t('upload.downloadFailed'), life: 4000 }),
+    )
+    return
+  }
   const element = document.createElement('a')
   element.setAttribute(
     'href',
@@ -384,6 +394,7 @@ const averageAiSeverity = computed(() => {
         >
           <ComponentInjection type="paste-actions-first" :value="paste" />
           <Button
+            v-if="!isFile"
             @click="copy"
             severity="contrast"
             text
@@ -424,7 +435,7 @@ const averageAiSeverity = computed(() => {
             severity="contrast"
             text
             rounded
-            v-if="!asEmbed"
+            v-if="!asEmbed && !isFile"
             icon="ti ti-git-fork text-xl"
             v-tooltip="{ value: `${$t('common.fork')} (ctrl+F)`, showDelay: 500 }"
             v-shortkey.click="['ctrl', 'f']"
@@ -455,7 +466,7 @@ const averageAiSeverity = computed(() => {
           />
           <Button
             as="a"
-            v-if="!paste.encrypted"
+            v-if="!paste.encrypted && !isFile"
             :href="`${paste.raw_url}${paste.type === 'MULTI_PASTE' ? `?part=${currentFileName}` : ''}`"
             target="_blank"
             severity="contrast"
@@ -585,7 +596,7 @@ const averageAiSeverity = computed(() => {
             </div>
 
             <div
-              v-if="canPreview"
+              v-if="canPreview && !isFile"
               class="absolute right-1 z-1000 flex gap-1 opacity-0 transition-all group-hover:opacity-100"
               :class="paste.type === 'MULTI_PASTE' ? 'top-[2.57rem]' : 'top-1'"
             >
@@ -607,7 +618,8 @@ const averageAiSeverity = computed(() => {
               />
             </div>
 
-            <template v-if="content">
+            <PasteFileView v-if="isFile" :paste="paste" />
+            <template v-else-if="content">
               <PastePreview
                 v-if="canPreview && showPreview"
                 :contents="content"

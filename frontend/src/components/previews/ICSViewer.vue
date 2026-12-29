@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import ICAL from 'ical.js'
 import { ref } from 'vue'
 import Button from 'primevue/button'
@@ -80,7 +81,7 @@ try {
         <p v-if="event.description">{{ event.description }}</p>
         <div class="flex items-center gap-2 opacity-60">
           <i class="ti ti-clock text-xl" />
-          {{ event.start.toLocaleString() }} → {{ event.end?.toLocaleString() }}
+          {{ formatDateTime(event.start) }} → {{ formatDateTime(event.end) }}
         </div>
       </li>
     </ul>

@@ -62,6 +62,10 @@ public class User extends Model {
     @MapperOptions(hidden = true)
     public String passwordHash;
 
+    /** IANA time zone the user picked for showing times (for example America/Los_Angeles). Null follows the browser. */
+    @Column(size = 64)
+    public String timeZone;
+
     @Column
     public Timestamp createdAt;
 

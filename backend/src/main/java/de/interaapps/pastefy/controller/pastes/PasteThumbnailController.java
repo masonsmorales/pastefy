@@ -48,6 +48,10 @@ public class PasteThumbnailController extends HttpController {
                 .replace("%title%", StringEscapeUtils.escapeXml11(paste.getTitle()));
 
         String contents = paste.getContent();
+        if (paste.isFile()) {
+            de.interaapps.pastefy.model.database.PasteFile file = paste.getFile();
+            contents = file == null ? "" : "File: " + file.fileName + "\n" + de.interaapps.pastefy.helper.files.FileStorage.human(file.size == null ? 0 : file.size);
+        }
         String[] lines = contents.split("\n");
         for (int i = 0; i < 5; i++) {
             String placeholder = "%content_" + (i + 1) + "%";

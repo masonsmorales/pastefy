@@ -13,7 +13,7 @@ public class FolderResponse {
     public String userId;
     public List<FolderResponse> children;
     public List<PasteResponse> pastes;
-    public String created = "0000-00-00 00:00:00";
+    public String created = null;
 
     public FolderResponse(Folder folder, boolean fetchChildren, boolean fetchSubChildren, boolean fetchPastes, boolean showPrivate) {
         if (folder != null) {
@@ -21,7 +21,7 @@ public class FolderResponse {
             name = folder.getName();
             id = folder.getKey();
             userId = folder.getUserId();
-            created = folder.createdAt.toString();
+            created = de.interaapps.pastefy.helper.time.TimeFormat.iso(folder.createdAt);
             if (fetchChildren) {
                 children = folder.getFolders().stream().map(child -> new FolderResponse(child, fetchSubChildren, fetchSubChildren, fetchPastes, showPrivate)).collect(Collectors.toList());
                 if (fetchPastes)

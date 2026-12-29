@@ -40,14 +40,16 @@ public class OAuth2Callback implements OAuth2Strategy.HttpCallbackHandler {
         user.eMail = profile.getMail();
         user.save();
 
+        boolean remember = Pastefy.getInstance().getOAuth2Strategy().takeRememberChoice(exchange, "/api/v2/auth/oauth2");
+
         AuthKey authKey = new AuthKey();
         authKey.refreshToken = callback.getRefreshToken();
         authKey.accessToken = callback.getAccessToken();
         authKey.userId = user.id;
-        authKey.type = AuthKey.Type.USER;
+        Pastefy.getInstance().getSessionPolicy().start(authKey, remember);
         authKey.save();
 
-        exchange.redirect("/auth?key=" + authKey.getKey());
+        exchange.redirect("/auth?key=" + authKey.getKey() + (remember ? "&remember=1" : ""));
         return "";
     }
 }

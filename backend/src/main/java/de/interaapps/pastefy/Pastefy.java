@@ -88,6 +88,8 @@ public class Pastefy {
     private boolean localRegistrationEnabled = false;
     private final LocalAuth localAuth = new LocalAuth();
     private MailService mailService;
+    private de.interaapps.pastefy.helper.files.FileStorage fileStorage;
+    private de.interaapps.pastefy.auth.SessionPolicy sessionPolicy;
 
     private ElasticsearchClient elasticsearchClient;
     private MinioClient minioClient;
@@ -199,6 +201,13 @@ public class Pastefy {
                 .map("PASTEFY_LOCAL_ADMIN_PASSWORD_FILE", "pastefy.localauth.admin.passwordfile")
                 .map("PASTEFY_LOCAL_REGISTRATION", "pastefy.localauth.registration")
 
+                .map("PASTEFY_SESSION_IDLE_MINUTES", "pastefy.session.idleminutes")
+                .map("PASTEFY_SESSION_MAX_HOURS", "pastefy.session.maxhours")
+                .map("PASTEFY_REMEMBER_ME_DAYS", "pastefy.session.rememberdays")
+
+                .map("PASTEFY_UPLOAD_MAX_SIZE", "pastefy.upload.maxsize")
+                .map("PASTEFY_UPLOAD_DIR", "pastefy.upload.dir")
+
                 .map("SMTP_HOST", "smtp.host")
                 .map("SMTP_PORT", "smtp.port")
                 .map("SMTP_USERNAME", "smtp.username")
@@ -297,6 +306,16 @@ public class Pastefy {
         config.add(new EnvFile(new File(".env")).withVariables(), new MappingTryout(mapping, Config::basicEnvMapping));
 
         loginRequired = config.get("pastefy.loginrequired", "false").toLowerCase(Locale.ROOT).equals("true");
+
+        sessionPolicy = de.interaapps.pastefy.auth.SessionPolicy.from(config);
+
+        String uploadMax = config.get("pastefy.upload.maxsize", "10MB");
+        long uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(uploadMax);
+        if (uploadMaxBytes < 0) {
+            System.err.println("PASTEFY_UPLOAD_MAX_SIZE '" + uploadMax + "' can't be read (use for example 10MB, 512KB or a number of bytes). Using 10MB.");
+            uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
+        }
+        fileStorage = new de.interaapps.pastefy.helper.files.FileStorage(config.get("pastefy.upload.dir", "uploads"), uploadMaxBytes);
         loginRequiredForCreate = loginRequired || config.get("pastefy.loginrequired.create", "false").toLowerCase(Locale.ROOT).equals("true");
         loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
@@ -466,6 +485,18 @@ public class Pastefy {
         }
 
         httpRouter.beforeInterceptor(new MultipartPolicy(config.get("http.server.tmp", null)));
+
+        if (fileStorage.isEnabled()) {
+            try {
+                fileStorage.init();
+                System.out.println("FILE UPLOADS: up to " + de.interaapps.pastefy.helper.files.FileStorage.human(fileStorage.getMaxSize())
+                        + " per file, stored in " + fileStorage.getRoot());
+            } catch (java.io.IOException e) {
+                System.err.println("FILE UPLOADS: can't use the upload directory " + fileStorage.getRoot() + " (" + e.getMessage() + "). Uploads will fail until it is writable.");
+            }
+        } else {
+            System.out.println("FILE UPLOADS: turned off (PASTEFY_UPLOAD_MAX_SIZE=0)");
+        }
         httpRouter.responseTransformer(new SerializedResponseTransformer().ignoreStrings());
 
         oAuth2Strategy.getProviders().forEach((name, authService) -> {
@@ -567,6 +598,9 @@ public class Pastefy {
 
             if (accessToken != null) {
                 AuthKey authKey = Repo.get(AuthKey.class).where("key", accessToken).first();
+                // Browser sessions end after their idle or absolute limit (see SessionPolicy)
+                if (authKey != null && !sessionPolicy.check(authKey))
+                    authKey = null;
                 if ((!oAuth2Strategy.getProviders().isEmpty() || localAuthEnabled) && authKey != null) {
                     User user = Repo.get(User.class).get(authKey.userId);
 
@@ -665,6 +699,13 @@ public class Pastefy {
                         .whereNotNull("expireAt")
                         .all()
                         .forEach(Paste::delete);
+
+                try {
+                    sessionPolicy.purge();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                purgeStaleUploads();
             }
         }, 0, 1000 * 60);
         if (aiEnabled()) {
@@ -680,6 +721,9 @@ public class Pastefy {
     }
 
     public static void main(String[] args) {
+        // Log lines carry a full timestamp with time zone. Interactive commands and help output are left as they are.
+        if (args.length > 0 && !args[0].equals("admin") && !args[0].startsWith("-"))
+            de.interaapps.pastefy.helper.logging.ZonedLogging.install();
         instance = new Pastefy();
         int exitCode = new CommandLine(new PastefyCLI()).execute(args);
         System.exit(exitCode);
@@ -732,6 +776,36 @@ public class Pastefy {
 
     public boolean publicPastesEnabled() {
         return publicPastesEnabled;
+    }
+
+    public de.interaapps.pastefy.helper.files.FileStorage getFileStorage() {
+        return fileStorage;
+    }
+
+    public de.interaapps.pastefy.auth.SessionPolicy getSessionPolicy() {
+        return sessionPolicy;
+    }
+
+    /** Removes partial uploads left behind by interrupted requests. */
+    private void purgeStaleUploads() {
+        java.nio.file.Path tmp = fileStorage.getRoot().resolve("tmp");
+        if (!java.nio.file.Files.isDirectory(tmp)) return;
+        long cutoff = System.currentTimeMillis() - 60L * 60 * 1000;
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(tmp)) {
+            files.filter(f -> {
+                try {
+                    return java.nio.file.Files.getLastModifiedTime(f).toMillis() < cutoff;
+                } catch (java.io.IOException e) {
+                    return false;
+                }
+            }).forEach(f -> {
+                try {
+                    java.nio.file.Files.deleteIfExists(f);
+                } catch (java.io.IOException ignored) {
+                }
+            });
+        } catch (java.io.IOException ignored) {
+        }
     }
 
     public PasteAI getPasteAI() {

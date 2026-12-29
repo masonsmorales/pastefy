@@ -13,6 +13,7 @@ export type User = {
   password_reset_enabled: boolean
   email?: string
   type: UserType
+  time_zone?: string | null
 }
 export type PublicUser = {
   id: string

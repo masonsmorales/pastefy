@@ -7,4 +7,6 @@ public class LocalLoginRequest {
     public String username;
     @RequiredRule
     public String password;
+    /** Keep the session for PASTEFY_REMEMBER_ME_DAYS instead of ending it when the browser closes. */
+    public boolean remember = false;
 }

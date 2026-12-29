@@ -39,6 +39,7 @@ public class OAuth2Strategy extends Strategy {
                 final String cookiePath = prefixUrl + "/" + name;
                 httpRouter.get(prefixUrl + "/" + name, e -> {
                     oidcLoginFlow.start(e, name, oidc, host + callbackUrl, cookiePath);
+                    setRememberCookie(e, prefixUrl);
                     return "";
                 });
                 httpRouter.get(callbackUrl, e -> {
@@ -52,6 +53,7 @@ public class OAuth2Strategy extends Strategy {
 
             httpRouter.get(prefixUrl + "/" + name, e -> {
                 e.redirect(oauth2.redirect(host + callbackUrl));
+                setRememberCookie(e, prefixUrl);
                 return "";
             });
 
@@ -59,6 +61,29 @@ public class OAuth2Strategy extends Strategy {
                 return httpCallbackHandler.handle(e, oauth2.callback(e.getQueryParameters(), host + callbackUrl), name);
             });
         });
+    }
+
+    public static final String REMEMBER_COOKIE = "pastefy_remember";
+
+    /**
+     * Carries the "Remember me" choice through the provider's redirect. It only lengthens the session created for
+     * the browser that started the sign-in, so it needs no other protection.
+     */
+    private void setRememberCookie(Exchange e, String prefixUrl) {
+        boolean remember = "true".equalsIgnoreCase(e.query("remember", "false"));
+        e.socket().addResponseHeader("Set-Cookie", rememberCookie(remember ? "1" : "", remember ? 600 : 0, prefixUrl));
+    }
+
+    public String rememberCookie(String value, int maxAge, String path) {
+        return REMEMBER_COOKIE + "=" + value + "; Path=" + path + "; Max-Age=" + maxAge + "; HttpOnly; SameSite=Lax"
+                + (host != null && host.startsWith("https://") ? "; Secure" : "");
+    }
+
+    /** Reads and clears the "Remember me" choice on the provider's callback. */
+    public boolean takeRememberChoice(Exchange e, String prefixUrl) {
+        boolean remember = "1".equals(OidcLoginFlow.readCookieValue(e.header("Cookie"), REMEMBER_COOKIE));
+        e.socket().addResponseHeader("Set-Cookie", rememberCookie("", 0, prefixUrl));
+        return remember;
     }
 
     public Map<String, OAuth2Provider> getProviders() {

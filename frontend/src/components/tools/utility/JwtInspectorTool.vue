@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import Message from 'primevue/message'
 import Textarea from 'primevue/textarea'
 import { computed } from 'vue'
@@ -40,7 +41,7 @@ const jwtState = computed(() => {
 })
 
 const formatTimestamp = (value: unknown) =>
-  typeof value === 'number' ? new Date(value * 1000).toLocaleString() : undefined
+  typeof value === 'number' ? formatDateTime(new Date(value * 1000)) : undefined
 
 const jwtTiming = computed(() => {
   if (!('payload' in jwtState.value) || !jwtState.value.payload) return []
