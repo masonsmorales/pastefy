@@ -49,16 +49,17 @@ Visit the docs for everything around Pastefy here: https://docs.pastefy.app
 
 This fork of [interaapps/pastefy](https://github.com/interaapps/pastefy) adds:
 
-1. **New pastes default to Public** (web form, JSON API and `curl -F` uploads). You can still pick Unlisted or Private. Encrypted pastes switch to Unlisted automatically, because Pastefy never lists encrypted pastes publicly.
+1. **New pastes default to Public** (web form, JSON API and `curl -F` uploads). You can still pick Unlisted or Private. Encrypted pastes switch to Unlisted automatically, because Pastefy never lists encrypted pastes publicly. A browser that saved Unlisted as its default under an earlier Pastefy is switched to Public once; a default picked after that is kept.
 2. **Google sign-in over OpenID Connect (OIDC)**, which works with personal Google accounts.
 3. **Microsoft sign-in over OIDC**, which works with personal Microsoft accounts.
 4. **Local username/password sign-in** with an `admin` account (password from an environment variable, or generated into an owner-only file), a `set-password` command-line tool, **Change password** in account settings, a **Sign in** menu with self-service **registration**, and **password reset by an emailed code**.
-5. **Admin delete everywhere**: admins see a trash icon on every paste card (Explore, tags, search, profiles, folders, stars, the admin list) and on the paste page, including anonymous public pastes. The server checks the admin role on every delete.
+5. **Admin delete everywhere**: admins see a trash icon on every paste card (Explore, tags, search, profiles, folders, stars, the admin list) and on the paste page, including anonymous public pastes. The server checks the admin role on every delete. On the admin **Pastes** page, admins can also change any paste's visibility (a paste with no owner can't be made Private, because nobody could open it), and the **Created Pastes** and **Logged in Pastes** counts on the admin home open the matching list. Admins see **Explore** on their home page next to **Admin**.
 6. **Expiry prefill**: turning on "Expires" fills in 24 hours from now instead of leaving the date blank.
 7. **Community tagging**: any signed-in user can add, change or remove tags on any public paste, and on any paste they own whatever its visibility. The server enforces this. Set `PASTEFY_ANONYMOUS_TAG_EDITING=true` to let signed-out visitors edit tags on public pastes too (default `false`).
 8. **File uploads** next to text pastes, up to 10 MB by default (`PASTEFY_UPLOAD_MAX_SIZE`), with the same title, tags, visibility, expiry, folders, comments and stars as a paste.
 9. **Time zones**: every signed-in user can pick a time zone in **Settings → Account**. Every time in the web interface shows its zone (for example `Dec 28, 2026, 6:13 PM PST`), and every server log line starts with a full timestamp and zone.
 10. **Remember me** on sign-in, off by default. Without it, the session ends when the browser closes or after 8 hours without activity; with it, it lasts 30 days. Signing out ends the session on the server.
+11. **New folder** in the editor's folder picker (the gear's settings), so a paste can be filed in a new folder without leaving the editor.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0.0**: the switch to Public-by-default changes what existing API and `curl` clients get, and API timestamps are now ISO-8601 in UTC, so it's a major version under [Semantic Versioning](https://semver.org/).
 
