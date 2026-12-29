@@ -58,7 +58,7 @@ This fork of [interaapps/pastefy](https://github.com/interaapps/pastefy) adds:
 7. **Community tagging**: any signed-in user can add, change or remove tags on any public paste, and on any paste they own whatever its visibility. The server enforces this.
 8. **File uploads** next to text pastes, up to 10 MB by default (`PASTEFY_UPLOAD_MAX_SIZE`), with the same title, tags, visibility, expiry, folders, comments and stars as a paste.
 9. **Time zones**: every signed-in user can pick a time zone in **Settings → Account**. Every time in the web interface shows its zone (for example `Dec 28, 2026, 6:13 PM PST`), and every server log line starts with a full timestamp and zone.
-10. **Remember me** on sign-in, off by default. Without it, the session ends when the browser closes or after 30 minutes without activity; with it, it lasts 30 days. Signing out ends the session on the server.
+10. **Remember me** on sign-in, off by default. Without it, the session ends when the browser closes or after 8 hours without activity; with it, it lasts 30 days. Signing out ends the session on the server.
 
 See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0.0**: the switch to Public-by-default changes what existing API and `curl` clients get, and API timestamps are now ISO-8601 in UTC, so it's a major version under [Semantic Versioning](https://semver.org/).
 
@@ -67,7 +67,7 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0
 - Google and Microsoft use the authorization code flow with **PKCE** (S256), a single-use **state** value tied to your browser by an HttpOnly, SameSite=Lax cookie (Secure when `SERVER_NAME` is https), and a **nonce**.
 - The ID token's signature is checked against the provider's published keys (RS256 only), along with issuer, audience, expiry and nonce. Accounts are matched on the provider's stable subject ID, never on email address.
 - Google and Microsoft access and refresh tokens are not stored. Pastefy keeps only its own session key.
-- Local passwords are hashed with **Argon2id** (m=19 MiB, t=2, p=1). There are no password strength rules yet (any non-empty password up to 1024 characters).
+- Local passwords are hashed with **Argon2id** (m=19 MiB, t=2, p=1). There are no password strength rules yet: no minimum length and no character requirements. Any non-empty password of up to 256 characters is accepted (counted in UTF-16 code units, so an emoji counts as 2). This applies to registration, password reset, **Change password**, `admin set-password` and `PASTEFY_LOCAL_ADMIN_PASSWORD`. A `PASTEFY_LOCAL_ADMIN_PASSWORD` longer than that stops the admin account from being created, with an error in the log that doesn't show the value; one made only of spaces counts as unset.
 - After 10 failed logins for a username, or 20 from one IP address, local login is refused for 15 minutes. One IP address can register 10 accounts an hour and request 10 password resets an hour; one email address gets at most 3 reset emails an hour.
 - Password reset codes are 8 random characters, expire after 15 minutes, are stored only as a SHA-256 hash, and stop working after 5 wrong guesses. Asking for a reset gives the same answer whether or not the email has an account. A successful reset signs the account out everywhere.
 - Changing the password signs out the account's other browser sessions. API keys keep working.
@@ -202,7 +202,7 @@ The sign-in dialog has **Remember me**, off by default. It applies to the passwo
 | | Remember me off (default) | Remember me on |
 |---|---|---|
 | Kept by the browser | Until the browser closes (a cookie with no expiry date, shared by all tabs) | Across restarts (local storage) |
-| Ended by the server | After `PASTEFY_SESSION_IDLE_MINUTES` without a request (default 30), or `PASTEFY_SESSION_MAX_HOURS` after sign-in (default 12) | `PASTEFY_REMEMBER_ME_DAYS` after sign-in (default 30) |
+| Ended by the server | After `PASTEFY_SESSION_IDLE_MINUTES` without a request (default 480, which is 8 hours), or `PASTEFY_SESSION_MAX_HOURS` after sign-in (default 12) | `PASTEFY_REMEMBER_ME_DAYS` after sign-in (default 30) |
 
 - **Sign out** ends the session on the server, so a copied key stops working.
 - Changing or resetting a password ends all other sessions, remembered ones included.

@@ -14,7 +14,7 @@ import java.util.Map;
  * Lifetimes for browser sessions (auth keys of type USER). API keys and third-party access tokens are not affected.
  * <ul>
  *   <li>Without "Remember me": the browser keeps the key only until it closes, and the server ends the session after
- *   {@code PASTEFY_SESSION_IDLE_MINUTES} without a request (default 30) or {@code PASTEFY_SESSION_MAX_HOURS} after
+ *   {@code PASTEFY_SESSION_IDLE_MINUTES} without a request (default 480, 8 hours) or {@code PASTEFY_SESSION_MAX_HOURS} after
  *   sign-in (default 12), whichever comes first.</li>
  *   <li>With "Remember me": the browser keeps the key across restarts and the server ends the session
  *   {@code PASTEFY_REMEMBER_ME_DAYS} after sign-in (default 30).</li>
@@ -36,7 +36,7 @@ public class SessionPolicy {
 
     public static SessionPolicy from(Config config) {
         return new SessionPolicy(
-                Duration.ofMinutes(positive(config, "pastefy.session.idleminutes", 30)),
+                Duration.ofMinutes(positive(config, "pastefy.session.idleminutes", 480)),
                 Duration.ofHours(positive(config, "pastefy.session.maxhours", 12)),
                 Duration.ofDays(positive(config, "pastefy.session.rememberdays", 30)));
     }

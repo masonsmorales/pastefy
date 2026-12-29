@@ -57,7 +57,7 @@ services:
        PASTEFY_UPLOAD_DIR: /uploads
        # PASTEFY_UPLOAD_MAX_SIZE: 10MB       # 0 turns uploads off
        # Sessions (see README "Sessions and Remember me")
-       # PASTEFY_SESSION_IDLE_MINUTES: 30
+       # PASTEFY_SESSION_IDLE_MINUTES: 480
        # PASTEFY_SESSION_MAX_HOURS: 12
        # PASTEFY_REMEMBER_ME_DAYS: 30
        # Time zone shown in log lines (see README "Time zones"); the server itself stays on UTC

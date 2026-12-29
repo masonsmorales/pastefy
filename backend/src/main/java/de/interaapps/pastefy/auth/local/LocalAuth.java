@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 /** Local username/password accounts: sign-in, registration, password reset and the bootstrap admin account. */
 public class LocalAuth {
     /** No password rules for now; only an upper bound so a single request can't be made arbitrarily expensive. */
-    public static final int MAX_PASSWORD_LENGTH = 1024;
+    public static final int MAX_PASSWORD_LENGTH = 256;
     public static final Duration RESET_CODE_TTL = Duration.ofMinutes(15);
     public static final int RESET_CODE_MAX_ATTEMPTS = 5;
     public static final String DEFAULT_ADMIN_USERNAME = "admin";
@@ -216,6 +216,13 @@ public class LocalAuth {
             return;
 
         if (configuredPassword != null && !configuredPassword.isBlank()) {
+            // Same rules as every other password. The value itself is never logged.
+            String problem = validateNewPassword(configuredPassword);
+            if (problem != null) {
+                System.err.println("LOCAL AUTH: PASTEFY_LOCAL_ADMIN_PASSWORD can't be used (" + problem
+                        + "). Admin account not created. Fix the variable and restart, or run: java -jar backend.jar admin set-password");
+                return;
+            }
             createLocalUser(name, null, configuredPassword, User.Type.ADMIN);
             System.out.println("LOCAL AUTH: created local admin account '" + name + "' with the password from PASTEFY_LOCAL_ADMIN_PASSWORD.");
             return;

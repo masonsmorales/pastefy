@@ -23,7 +23,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - Every time in the web interface shows its time zone after it, in the zone from **Settings → Account** or the device's. Analytics charts show hours in that zone and days, weeks and months as UTC dates.
 - The expiry date picker shows times in the user's time zone and names it.
 - Every server log line now starts with an ISO-8601 timestamp, offset and zone, for example `2026-12-28T18:13:00.123-08:00[America/Los_Angeles]`. This covers the app's messages, library logging and anything written to standard output or standard error.
-- Browser sessions now end. Without **Remember me** the browser forgets the key when it closes, and the server ends the session after 30 minutes without activity or 12 hours after sign-in. With **Remember me** it ends 30 days after sign-in. Sessions created before 7.0.0 are treated as remembered and end 30 days after their first use after the upgrade.
+- Browser sessions now end. Without **Remember me** the browser forgets the key when it closes, and the server ends the session after 8 hours without activity or 12 hours after sign-in. With **Remember me** it ends 30 days after sign-in. Sessions created before 7.0.0 are treated as remembered and end 30 days after their first use after the upgrade.
 - **Sign out** now ends the session on the server instead of only forgetting the key in the browser.
 - **Sign in** always opens the sign-in dialog, even when only one sign-in provider is set up, so that **Remember me** can be chosen.
 - **Settings → Account** is now there for every signed-in user, not only local accounts. Local accounts also see **Change password** there.
@@ -31,7 +31,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 
 ### Added
 - Microsoft sign-in (Microsoft identity platform v2.0, OpenID Connect). The tenant is configurable with `OAUTH2_MICROSOFT_TENANT` and defaults to `consumers` (personal Microsoft accounts).
-- Local username/password accounts, with Argon2id password hashing and login throttling (`PASTEFY_LOCAL_AUTH`).
+- Local username/password accounts, with Argon2id password hashing and login throttling (`PASTEFY_LOCAL_AUTH`). Passwords have no strength rules; any non-empty password of up to 256 characters is accepted, including in `PASTEFY_LOCAL_ADMIN_PASSWORD`.
 - An `admin` account created on start when it doesn't exist, on both fresh and migrated databases. Its password comes from `PASTEFY_LOCAL_ADMIN_PASSWORD`. If that is unset, a random password is written to an owner-only (0600) file at `PASTEFY_LOCAL_ADMIN_PASSWORD_FILE`, and the file is deleted once the password is changed.
 - `java -jar backend.jar admin set-password [--username NAME] [--stdin]` sets a local account's password from a hidden prompt or stdin. It creates the admin account if it's missing and signs that account out of its browser sessions.
 - **Settings → Account** (also **Account settings** in the user menu): shows the username and email, has the time zone setting, and for local users **Change password**.
@@ -39,7 +39,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - `PASTEFY_UPLOAD_MAX_SIZE` sets the largest upload (default `10MB`; accepts KB, MB, GB or bytes; `0` turns uploads off). `PASTEFY_UPLOAD_DIR` sets where files are stored (default `uploads`, `/uploads` in `docker-compose.yml`).
 - A time zone setting in **Settings → Account** for every signed-in user, searchable by city or UTC offset, with **Automatic** to follow the device and a preview of how times will look.
 - `PASTEFY_LOG_TIMEZONE` shows log timestamps in another zone without changing the server's zone.
-- **Remember me** on the sign-in dialog, off by default. It applies to password sign-in and to provider sign-in. `PASTEFY_SESSION_IDLE_MINUTES` (default 30), `PASTEFY_SESSION_MAX_HOURS` (default 12) and `PASTEFY_REMEMBER_ME_DAYS` (default 30) set the session lifetimes.
+- **Remember me** on the sign-in dialog, off by default. It applies to password sign-in and to provider sign-in. `PASTEFY_SESSION_IDLE_MINUTES` (default 480, which is 8 hours), `PASTEFY_SESSION_MAX_HOURS` (default 12) and `PASTEFY_REMEMBER_ME_DAYS` (default 30) set the session lifetimes.
 - Self-service registration with username, email and password (`PASTEFY_LOCAL_REGISTRATION`), limited per IP address.
 - Password reset by an emailed one-time code: **Forgot password?**, then enter the code, then set a new password. Configure it with `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURITY`, `SMTP_USERNAME`, `SMTP_PASSWORD` and `SMTP_FROM`.
 - Changing or resetting a password signs out the account's other browser sessions.
