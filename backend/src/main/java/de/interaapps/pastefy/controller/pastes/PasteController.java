@@ -1,6 +1,7 @@
 package de.interaapps.pastefy.controller.pastes;
 
 import de.interaapps.pastefy.Pastefy;
+import de.interaapps.pastefy.exceptions.AuthenticationException;
 import de.interaapps.pastefy.controller.HttpController;
 import de.interaapps.pastefy.exceptions.NotFoundException;
 import de.interaapps.pastefy.exceptions.PastePrivateException;
@@ -258,8 +259,11 @@ public class PasteController extends HttpController {
      * (or an admin) may.
      */
     @Put("/{id}/tags")
-    @With({"auth", "awaiting-access-check", "blocked-check"})
+    @With({"auth-login-required-read", "awaiting-access-check", "blocked-check"})
     public TagsResponse setTags(@Body SetTagsRequest request, @Path("id") String id, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
+        // Signed-out visitors may edit tags on public pastes only when PASTEFY_ANONYMOUS_TAG_EDITING is on
+        if (user == null && !Pastefy.getInstance().isAnonymousTagEditingEnabled())
+            throw new AuthenticationException();
         if (authKey != null)
             authKey.checkPermission("pastes:edit", "pastes:write");
 
@@ -267,8 +271,9 @@ public class PasteController extends HttpController {
         if (paste == null)
             throw new NotFoundException();
 
-        boolean owner = paste.getUserId() != null && paste.getUserId().equals(user.getId());
-        if (!paste.isPublic() && !owner && user.type != User.Type.ADMIN) {
+        boolean owner = user != null && paste.getUserId() != null && paste.getUserId().equals(user.getId());
+        boolean admin = user != null && user.type == User.Type.ADMIN;
+        if (!paste.isPublic() && !owner && !admin) {
             if (paste.isPrivate()) throw new NotFoundException();
             throw new PermissionsDeniedException();
         }

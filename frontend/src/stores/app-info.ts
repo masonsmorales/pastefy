@@ -13,6 +13,7 @@ export type Config = {
   file_upload_max_size?: number
   /** How long "Remember me" keeps someone signed in. */
   remember_me_days?: number
+  anonymous_tag_editing?: boolean
   custom_name?: string
   ai_enabled: boolean
   analytics_enabled: boolean

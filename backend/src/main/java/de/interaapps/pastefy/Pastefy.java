@@ -86,6 +86,7 @@ public class Pastefy {
     private boolean publicPastesEnabled = false;
     private boolean localAuthEnabled = false;
     private boolean localRegistrationEnabled = false;
+    private boolean anonymousTagEditing = false;
     private final LocalAuth localAuth = new LocalAuth();
     private MailService mailService;
     private de.interaapps.pastefy.helper.files.FileStorage fileStorage;
@@ -229,6 +230,7 @@ public class Pastefy {
                 .map("PASTEFY_LIST_PASTES", "pastefy.listpastes")
                 .map("PASTEFY_PUBLIC_STATS", "pastefy.publicstats")
                 .map("PASTEFY_PUBLIC_PASTES", "pastefy.publicpastes")
+                .map("PASTEFY_ANONYMOUS_TAG_EDITING", "pastefy.tags.anonymousediting")
                 .map("PASTEFY_META_TAGS", "pastefy.metatags")
                 .map("PASTEFY_META_TAGS_PREVIEW_LENGTH", "pastefy.metatags.previewlength")
                 .map("PASTEFY_CUSTOM_BODY", "pastefy.custombody")
@@ -321,6 +323,8 @@ public class Pastefy {
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
         localAuthEnabled = config.get("pastefy.localauth", "true").toLowerCase(Locale.ROOT).equals("true");
         localRegistrationEnabled = localAuthEnabled && config.get("pastefy.localauth.registration", "true").toLowerCase(Locale.ROOT).equals("true");
+        // Off by default: only signed-in users may edit tags on public pastes
+        anonymousTagEditing = config.get("pastefy.tags.anonymousediting", "false").trim().toLowerCase(Locale.ROOT).equals("true");
         mailService = new MailService(config);
     }
 
@@ -749,6 +753,11 @@ public class Pastefy {
 
     public boolean isLocalRegistrationEnabled() {
         return localRegistrationEnabled;
+    }
+
+    /** Whether signed-out visitors may add, change or remove tags on public pastes (PASTEFY_ANONYMOUS_TAG_EDITING). */
+    public boolean isAnonymousTagEditingEnabled() {
+        return anonymousTagEditing;
     }
 
     public boolean isPasswordResetEnabled() {

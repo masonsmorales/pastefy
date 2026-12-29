@@ -208,15 +208,18 @@ const permission = computed(() => ({
   isAdmin: currentUser.user?.type === 'ADMIN',
 }))
 
-// Signed-in users can edit tags on public pastes; owners (and admins) on their own pastes too
-const canEditTags = computed(
-  () =>
-    !props.asEmbed &&
-    !!currentUser.user &&
-    (paste.value?.visibility === 'PUBLIC' ||
-      currentUser.user?.type === 'ADMIN' ||
-      (!!paste.value?.user_id && currentUser.user?.id === paste.value?.user_id)),
-)
+// Signed-in users can edit tags on public pastes; owners (and admins) on their own pastes too.
+// Signed-out visitors can edit tags on public pastes when the server allows it (PASTEFY_ANONYMOUS_TAG_EDITING).
+const canEditTags = computed(() => {
+  if (props.asEmbed) return false
+  if (!currentUser.user)
+    return !!appInfo.appInfo?.anonymous_tag_editing && paste.value?.visibility === 'PUBLIC'
+  return (
+    paste.value?.visibility === 'PUBLIC' ||
+    currentUser.user.type === 'ADMIN' ||
+    (!!paste.value?.user_id && currentUser.user.id === paste.value?.user_id)
+  )
+})
 const newTag = ref('')
 const savingTags = ref(false)
 const tagsToast = useToast()

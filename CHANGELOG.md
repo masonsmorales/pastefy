@@ -52,6 +52,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - The admin **Pastes** page can list only pastes by signed-in users (`?owner=users`).
 - **New folder** in the editor's folder picker creates a folder and files the paste in it, without leaving the editor.
 - Any signed-in user can add, change or remove tags on public pastes, and owners on their own pastes of any visibility. This uses the new `PUT /api/v2/paste/{id}/tags`, and the paste page has a tag editor.
+- `PASTEFY_ANONYMOUS_TAG_EDITING=true` lets signed-out visitors add, change or remove tags on public pastes too. It's off by default. `GET /api/v2/app/info` reports it as `anonymous_tag_editing`.
 - New API endpoints:
   - `POST /api/v2/auth/local/login`
   - `POST /api/v2/auth/local/register`
