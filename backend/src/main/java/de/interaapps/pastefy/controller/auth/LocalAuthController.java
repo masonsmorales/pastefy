@@ -63,7 +63,6 @@ public class LocalAuthController extends HttpController {
         LocalAuthResponse response = new LocalAuthResponse();
         response.success = true;
         response.key = authKey.getKey();
-        response.passwordChangeRequired = user.isPasswordChangeRequired();
         return response;
     }
 
@@ -105,7 +104,6 @@ public class LocalAuthController extends HttpController {
 
         LocalAuthResponse response = new LocalAuthResponse();
         response.success = true;
-        response.passwordChangeRequired = false;
         return response;
     }
 
@@ -146,7 +144,7 @@ public class LocalAuthController extends HttpController {
         }
 
         boolean awaiting = Pastefy.getInstance().getConfig().get("pastefy.grantaccessrequired", "false").equalsIgnoreCase("true");
-        User user = LocalAuth.createLocalUser(username, email, request.password, awaiting ? User.Type.AWAITING_ACCESS : User.Type.USER, false);
+        User user = LocalAuth.createLocalUser(username, email, request.password, awaiting ? User.Type.AWAITING_ACCESS : User.Type.USER);
 
         AuthKey authKey = new AuthKey();
         authKey.userId = user.id;

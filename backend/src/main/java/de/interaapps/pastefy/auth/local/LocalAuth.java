@@ -1,11 +1,17 @@
 package de.interaapps.pastefy.auth.local;
 
+import de.interaapps.pastefy.Pastefy;
 import de.interaapps.pastefy.model.database.AuthKey;
 import de.interaapps.pastefy.model.database.PasswordResetCode;
 import de.interaapps.pastefy.model.database.User;
 import org.javawebstack.orm.Repo;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
@@ -21,6 +27,9 @@ public class LocalAuth {
     public static final int MAX_PASSWORD_LENGTH = 1024;
     public static final Duration RESET_CODE_TTL = Duration.ofMinutes(15);
     public static final int RESET_CODE_MAX_ATTEMPTS = 5;
+    public static final String DEFAULT_ADMIN_USERNAME = "admin";
+    public static final String DEFAULT_ADMIN_PASSWORD_FILE = "admin-initial-password";
+    private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
     private static final Pattern USERNAME = Pattern.compile("^[a-z0-9][a-z0-9._-]{2,31}$");
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@\"<>,;:()\\[\\]\\\\]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$");
@@ -93,7 +102,7 @@ public class LocalAuth {
     }
 
     /** Creates a local account. Caller has validated username, email and password and checked they're free. */
-    public static User createLocalUser(String username, String email, String password, User.Type type, boolean mustChangePassword) {
+    public static User createLocalUser(String username, String email, String password, User.Type type) {
         User user = new User();
         user.authProvider = User.AuthenticationProvider.LOCAL;
         user.authId = username;
@@ -108,16 +117,18 @@ public class LocalAuth {
             user.uniqueName = unique + i++;
         user.type = type;
         user.passwordHash = PasswordHasher.hash(password);
-        user.passwordChangeRequired = mustChangePassword;
         user.save();
         return user;
     }
 
-    /** Sets a new password, clears the forced-change flag and signs out all other browser sessions. */
+    /**
+     * Sets a new password and signs out all other browser sessions. If this is the admin account and a
+     * generated initial-password file exists, the file is deleted because its password no longer works.
+     */
     public static void setPassword(User user, String newPassword, Integer keepAuthKeyId) {
         user.passwordHash = PasswordHasher.hash(newPassword);
-        user.passwordChangeRequired = false;
         user.save();
+        deleteAdminPasswordFileIfAdmin(user);
         var query = Repo.get(AuthKey.class)
                 .where("userId", user.id)
                 .where("type", AuthKey.Type.USER);
@@ -185,27 +196,81 @@ public class LocalAuth {
     // ---- Bootstrap admin -----------------------------------------------------------------------
 
     /**
-     * Creates the local admin account from PASTEFY_LOCAL_ADMIN_PASSWORD if no local account with that
-     * username exists yet (fresh installs and databases migrated from upstream Pastefy alike).
-     * The admin must change the password at first login. Passwords are never written to the log.
+     * Creates the local admin account if no local account with that username exists yet
+     * (fresh installs and databases migrated from upstream Pastefy alike):
+     * <ul>
+     *   <li>PASTEFY_LOCAL_ADMIN_PASSWORD set: that is the admin's password.</li>
+     *   <li>Not set: a random password is written to an owner-only (0600) file; only the file's path is logged.
+     *       The file is deleted once the password is changed in the web interface or with
+     *       {@code java -jar backend.jar admin set-password}.</li>
+     * </ul>
+     * Passwords are never written to the log.
      */
-    public static void ensureDefaultAdmin(String username, String configuredPassword) {
-        String name = normalizeUsername(username == null || username.isBlank() ? "admin" : username);
+    public static void ensureDefaultAdmin(String username, String configuredPassword, String passwordFile) {
+        String name = normalizeUsername(username == null || username.isBlank() ? DEFAULT_ADMIN_USERNAME : username);
         if (!isValidUsername(name)) {
-            System.err.println("LOCAL AUTH: invalid PASTEFY_LOCAL_ADMIN_USERNAME, default admin not created");
+            System.err.println("LOCAL AUTH: invalid PASTEFY_LOCAL_ADMIN_USERNAME, admin account not created");
             return;
         }
         if (findLocalUser(name) != null)
             return;
 
-        if (configuredPassword == null || configuredPassword.isBlank()) {
-            System.out.println("LOCAL AUTH: no local admin account '" + name + "' exists. Set PASTEFY_LOCAL_ADMIN_PASSWORD"
-                    + " to an initial password and restart to create it (you'll be asked to change it at first login).");
+        if (configuredPassword != null && !configuredPassword.isBlank()) {
+            createLocalUser(name, null, configuredPassword, User.Type.ADMIN);
+            System.out.println("LOCAL AUTH: created local admin account '" + name + "' with the password from PASTEFY_LOCAL_ADMIN_PASSWORD.");
             return;
         }
 
-        createLocalUser(name, null, configuredPassword, User.Type.ADMIN, true);
-        System.out.println("LOCAL AUTH: created local admin account '" + name + "' from PASTEFY_LOCAL_ADMIN_PASSWORD."
-                + " Change the password at first login, then remove the variable from your configuration.");
+        String generated = randomPassword(24);
+        Path file = Paths.get(passwordFile == null || passwordFile.isBlank() ? DEFAULT_ADMIN_PASSWORD_FILE : passwordFile).toAbsolutePath();
+        try {
+            writeOwnerOnly(file, generated + "\n");
+        } catch (IOException | RuntimeException e) {
+            System.err.println("LOCAL AUTH: could not write the admin password file " + file + " (" + e.getClass().getSimpleName()
+                    + "). Admin account not created. Set PASTEFY_LOCAL_ADMIN_PASSWORD or run: java -jar backend.jar admin set-password");
+            return;
+        }
+        createLocalUser(name, null, generated, User.Type.ADMIN);
+        System.out.println("LOCAL AUTH: created local admin account '" + name + "'. Its initial password is in " + file
+                + " (readable by the file owner only). Change it in Settings > Account, or run: java -jar backend.jar admin set-password."
+                + " The file is deleted when the password is changed.");
+    }
+
+    /** Writes text to a new file that only its owner can read or write (0600 on POSIX file systems). */
+    static void writeOwnerOnly(Path file, String text) throws IOException {
+        if (file.getParent() != null) Files.createDirectories(file.getParent());
+        Files.deleteIfExists(file);
+        boolean posix = file.getFileSystem().supportedFileAttributeViews().contains("posix");
+        if (posix) {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } else {
+            Files.createFile(file);
+            java.io.File f = file.toFile();
+            f.setReadable(false, false);
+            f.setWritable(false, false);
+            f.setReadable(true, true);
+            f.setWritable(true, true);
+        }
+        Files.writeString(file, text, StandardCharsets.UTF_8);
+    }
+
+    /** Deletes the generated admin password file once the admin's password changes. */
+    static void deleteAdminPasswordFileIfAdmin(User user) {
+        try {
+            var config = Pastefy.getInstance().getConfig();
+            String admin = normalizeUsername(config.get("pastefy.localauth.admin.username", DEFAULT_ADMIN_USERNAME));
+            if (user.authProvider != User.AuthenticationProvider.LOCAL || !admin.equals(user.authId)) return;
+            Path file = Paths.get(config.get("pastefy.localauth.admin.passwordfile", DEFAULT_ADMIN_PASSWORD_FILE)).toAbsolutePath();
+            if (Files.deleteIfExists(file))
+                System.out.println("LOCAL AUTH: admin password changed; deleted " + file);
+        } catch (IOException | RuntimeException ignored) {
+        }
+    }
+
+    static String randomPassword(int length) {
+        StringBuilder sb = new StringBuilder(length);
+        for (int i = 0; i < length; i++)
+            sb.append(PASSWORD_ALPHABET.charAt(RANDOM.nextInt(PASSWORD_ALPHABET.length())));
+        return sb.toString();
     }
 }

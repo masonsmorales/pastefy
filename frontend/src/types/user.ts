@@ -11,7 +11,7 @@ export type User = {
   local_auth_enabled: boolean
   registration_enabled: boolean
   password_reset_enabled: boolean
-  password_change_required: boolean
+  email?: string
   type: UserType
 }
 export type PublicUser = {

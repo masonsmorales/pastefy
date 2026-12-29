@@ -32,9 +32,20 @@ const header = computed(() => {
     case 'forgot-password':
       return t('auth.local.resetTitle')
     default:
-      return t('auth.login')
+      return t('auth.local.signIn')
   }
 })
+
+// "Step x of 3" for the reset flow, so people know how far along they are
+const resetStep = computed(() =>
+  mode.value === 'forgot'
+    ? 1
+    : mode.value === 'forgot-code'
+      ? 2
+      : mode.value === 'forgot-password'
+        ? 3
+        : 0,
+)
 
 watch(mode, () => {
   error.value = undefined
@@ -110,26 +121,35 @@ const submitNewPassword = () =>
     <template v-if="currentUserStore.localAuthEnabled">
       <!-- Sign in -->
       <form v-if="mode === 'login'" class="flex flex-col gap-3" @submit.prevent="submitLogin">
-        <span v-if="info" class="text-sm text-green-600 dark:text-green-400">{{ info }}</span>
-        <InputText
-          v-model="username"
-          :placeholder="$t('auth.local.username')"
-          autocomplete="username"
-          autocapitalize="none"
-          size="small"
-          fluid
-          required
-        />
-        <Password
-          v-model="password"
-          :placeholder="$t('auth.password')"
-          :feedback="false"
-          :input-props="{ autocomplete: 'current-password', required: true }"
-          toggle-mask
-          size="small"
-          fluid
-        />
-        <span v-if="error" class="text-sm text-red-500">{{ error }}</span>
+        <span v-if="info" role="status" class="text-sm text-green-700 dark:text-green-400">
+          {{ info }}
+        </span>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.username') }}</span>
+          <InputText
+            v-model="username"
+            autocomplete="username"
+            autocapitalize="none"
+            autofocus
+            size="small"
+            fluid
+            required
+          />
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.password') }}</span>
+          <Password
+            v-model="password"
+            :feedback="false"
+            :input-props="{ autocomplete: 'current-password', required: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ error }}
+        </span>
         <Button
           type="submit"
           :label="$t('auth.local.signIn')"
@@ -163,35 +183,51 @@ const submitNewPassword = () =>
         class="flex flex-col gap-3"
         @submit.prevent="submitRegister"
       >
-        <InputText
-          v-model="username"
-          :placeholder="$t('auth.local.username')"
-          autocomplete="username"
-          autocapitalize="none"
-          size="small"
-          fluid
-          required
-        />
-        <InputText
-          v-model="email"
-          type="email"
-          :placeholder="$t('auth.local.email')"
-          autocomplete="email"
-          size="small"
-          fluid
-          required
-        />
-        <span class="text-xs opacity-60">{{ $t('auth.local.emailUse') }}</span>
-        <Password
-          v-model="password"
-          :placeholder="$t('auth.password')"
-          :feedback="false"
-          :input-props="{ autocomplete: 'new-password', required: true }"
-          toggle-mask
-          size="small"
-          fluid
-        />
-        <span v-if="error" class="text-sm text-red-500">{{ error }}</span>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.username') }}</span>
+          <InputText
+            v-model="username"
+            autocomplete="username"
+            autocapitalize="none"
+            autofocus
+            size="small"
+            fluid
+            required
+            aria-describedby="register-username-hint"
+          />
+          <span id="register-username-hint" class="text-xs opacity-60">
+            {{ $t('auth.local.usernameHint') }}
+          </span>
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.email') }}</span>
+          <InputText
+            v-model="email"
+            type="email"
+            autocomplete="email"
+            size="small"
+            fluid
+            required
+            aria-describedby="register-email-hint"
+          />
+          <span id="register-email-hint" class="text-xs opacity-60">
+            {{ $t('auth.local.emailUse') }}
+          </span>
+        </label>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.password') }}</span>
+          <Password
+            v-model="password"
+            :feedback="false"
+            :input-props="{ autocomplete: 'new-password', required: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ error }}
+        </span>
         <Button
           type="submit"
           :label="$t('auth.local.register')"
@@ -208,23 +244,31 @@ const submitNewPassword = () =>
         </button>
       </form>
 
-      <!-- Forgot password: ask for email -->
+      <!-- Reset step 1: email -->
       <form
         v-else-if="mode === 'forgot'"
         class="flex flex-col gap-3"
         @submit.prevent="submitForgot"
       >
+        <span class="text-xs tracking-wide uppercase opacity-60">
+          {{ $t('auth.local.step', { step: resetStep, total: 3 }) }}
+        </span>
         <p class="text-sm">{{ $t('auth.local.resetIntro') }}</p>
-        <InputText
-          v-model="email"
-          type="email"
-          :placeholder="$t('auth.local.email')"
-          autocomplete="email"
-          size="small"
-          fluid
-          required
-        />
-        <span v-if="error" class="text-sm text-red-500">{{ error }}</span>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.email') }}</span>
+          <InputText
+            v-model="email"
+            type="email"
+            autocomplete="email"
+            autofocus
+            size="small"
+            fluid
+            required
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ error }}
+        </span>
         <Button
           type="submit"
           :label="$t('auth.local.sendCode')"
@@ -241,23 +285,33 @@ const submitNewPassword = () =>
         </button>
       </form>
 
-      <!-- Forgot password: enter code -->
+      <!-- Reset step 2: code -->
       <form
         v-else-if="mode === 'forgot-code'"
         class="flex flex-col gap-3"
         @submit.prevent="submitCode"
       >
-        <p v-if="info" class="text-sm">{{ info }}</p>
-        <InputText
-          v-model="code"
-          :placeholder="$t('auth.local.code')"
-          autocomplete="one-time-code"
-          autocapitalize="characters"
-          size="small"
-          fluid
-          required
-        />
-        <span v-if="error" class="text-sm text-red-500">{{ error }}</span>
+        <span class="text-xs tracking-wide uppercase opacity-60">
+          {{ $t('auth.local.step', { step: resetStep, total: 3 }) }}
+        </span>
+        <p role="status" class="text-sm">{{ $t('auth.local.codeSent', { email }) }}</p>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.code') }}</span>
+          <InputText
+            v-model="code"
+            autocomplete="one-time-code"
+            autocapitalize="characters"
+            spellcheck="false"
+            autofocus
+            placeholder="XXXX-XXXX"
+            size="small"
+            fluid
+            required
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ error }}
+        </span>
         <Button
           type="submit"
           :label="$t('auth.local.verifyCode')"
@@ -274,18 +328,25 @@ const submitNewPassword = () =>
         </button>
       </form>
 
-      <!-- Forgot password: set new password -->
+      <!-- Reset step 3: new password -->
       <form v-else class="flex flex-col gap-3" @submit.prevent="submitNewPassword">
-        <Password
-          v-model="password"
-          :placeholder="$t('auth.local.newPassword')"
-          :feedback="false"
-          :input-props="{ autocomplete: 'new-password', required: true }"
-          toggle-mask
-          size="small"
-          fluid
-        />
-        <span v-if="error" class="text-sm text-red-500">{{ error }}</span>
+        <span class="text-xs tracking-wide uppercase opacity-60">
+          {{ $t('auth.local.step', { step: resetStep, total: 3 }) }}
+        </span>
+        <label class="flex flex-col gap-1 text-sm">
+          <span>{{ $t('auth.local.newPassword') }}</span>
+          <Password
+            v-model="password"
+            :feedback="false"
+            :input-props="{ autocomplete: 'new-password', required: true, autofocus: true }"
+            toggle-mask
+            size="small"
+            fluid
+          />
+        </label>
+        <span v-if="error" role="alert" class="text-sm text-red-600 dark:text-red-400">
+          {{ error }}
+        </span>
         <Button
           type="submit"
           :label="$t('auth.local.savePassword')"

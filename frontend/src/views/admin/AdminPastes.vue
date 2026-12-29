@@ -27,15 +27,45 @@ const userId = useRouteQuery('userId', '')
 const userName = useRouteQuery('userName', '')
 
 const visibilityOptions: Array<{ label: string; value: PasteVisibility | '' }> = [
-  { get label() { return t('views.adminPastes.options.allVisibilities') }, value: '' },
-  { get label() { return t('views.adminPastes.options.public') }, value: 'PUBLIC' },
-  { get label() { return t('views.adminPastes.options.unlisted') }, value: 'UNLISTED' },
-  { get label() { return t('views.adminPastes.options.private') }, value: 'PRIVATE' },
+  {
+    get label() {
+      return t('views.adminPastes.options.allVisibilities')
+    },
+    value: '',
+  },
+  {
+    get label() {
+      return t('views.adminPastes.options.public')
+    },
+    value: 'PUBLIC',
+  },
+  {
+    get label() {
+      return t('views.adminPastes.options.unlisted')
+    },
+    value: 'UNLISTED',
+  },
+  {
+    get label() {
+      return t('views.adminPastes.options.private')
+    },
+    value: 'PRIVATE',
+  },
 ]
 
 const sortOptions = [
-  { get label() { return t('views.adminPastes.options.newestFirst') }, value: 'createdAt' },
-  { get label() { return t('views.adminPastes.options.oldestFirst') }, value: '+createdAt' },
+  {
+    get label() {
+      return t('views.adminPastes.options.newestFirst')
+    },
+    value: 'createdAt',
+  },
+  {
+    get label() {
+      return t('views.adminPastes.options.oldestFirst')
+    },
+    value: '+createdAt',
+  },
 ]
 
 const pageSizeOptions = [10, 20, 50].map((value) => ({
@@ -92,6 +122,8 @@ const deletePaste = async (id?: string) => {
   confirm.require({
     message: t('paste.deleteConfirm'),
     header: t('paste.deleteTitle'),
+    acceptLabel: t('common.delete'),
+    acceptProps: { severity: 'danger' },
     accept: async () => {
       await client.delete(`/api/v2/paste/${id}`)
       load()
@@ -109,7 +141,11 @@ const formatDate = (value?: string) => {
     <section
       class="grid gap-3 rounded-2xl border border-neutral-200 bg-white/80 p-4 xl:grid-cols-[minmax(0,1fr)_220px_220px_180px] dark:border-neutral-800 dark:bg-neutral-900/70"
     >
-      <InputText v-model="search" fluid :placeholder="$t('views.adminPastes.searchByTitleContentOrCreator')" />
+      <InputText
+        v-model="search"
+        fluid
+        :placeholder="$t('views.adminPastes.searchByTitleContentOrCreator')"
+      />
       <Select
         v-model="visibility"
         :options="visibilityOptions"

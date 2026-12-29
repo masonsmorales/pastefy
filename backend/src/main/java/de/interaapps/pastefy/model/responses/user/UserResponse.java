@@ -19,7 +19,8 @@ public class UserResponse {
     public boolean localAuthEnabled = Pastefy.getInstance().isLocalAuthEnabled();
     public boolean registrationEnabled = Pastefy.getInstance().isLocalRegistrationEnabled();
     public boolean passwordResetEnabled = Pastefy.getInstance().isPasswordResetEnabled();
-    public boolean passwordChangeRequired = false;
+    /** Own email address, shown in account settings (local accounts only). */
+    public String email;
     public User.Type type;
 
     public UserResponse(User user) {
@@ -36,6 +37,7 @@ public class UserResponse {
         loggedIn = true;
 
         type = user.type == null ? User.Type.USER : user.type;
-        passwordChangeRequired = user.isPasswordChangeRequired();
+        if (user.authProvider == User.AuthenticationProvider.LOCAL)
+            email = user.eMail;
     }
 }

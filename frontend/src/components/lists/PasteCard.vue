@@ -63,12 +63,17 @@ const deletePaste = () => {
   const id = props.paste.id
   if (!id) return
   confirm.require({
-    message: t('paste.deleteConfirm'),
+    message: props.paste.title?.trim()
+      ? t('paste.deleteConfirmNamed', { title: props.paste.encrypted ? id : props.paste.title })
+      : t('paste.deleteConfirm'),
     header: t('paste.deleteTitle'),
+    acceptLabel: t('common.delete'),
+    acceptProps: { severity: 'danger' },
     accept: async () => {
       try {
         await client.delete(`/api/v2/paste/${id}`)
         emit('deleted', id)
+        toast.add({ severity: 'success', summary: t('paste.deleted'), life: 3000 })
       } catch {
         toast.add({ severity: 'error', summary: t('paste.deleteFailed'), life: 4000 })
       }
@@ -140,7 +145,7 @@ const deletePaste = () => {
       <button
         v-if="isAdmin"
         type="button"
-        class="flex h-[1.4rem] w-[1.4rem] cursor-pointer items-center justify-center rounded-md border border-black/10 bg-black/5 text-red-600 backdrop-blur-2xl hover:bg-red-500/20 dark:text-red-400"
+        class="flex h-[1.6rem] w-[1.6rem] cursor-pointer items-center justify-center rounded-md border border-black/10 bg-black/5 text-red-600 backdrop-blur-2xl hover:bg-red-500/20 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-red-500 dark:text-red-400"
         v-tooltip.bottom="{ value: $t('common.delete'), showDelay: 500 }"
         :aria-label="$t('common.delete')"
         @click.prevent.stop="deletePaste"

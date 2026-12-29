@@ -46,7 +46,8 @@
     "theme": "Theme",
     "defaultVisibility": "Default Visibility",
     "language": "Language",
-    "browserLanguage": "Browser language"
+    "browserLanguage": "Browser language",
+    "account": "Account"
   },
   "nav": {
     "home": "Home",
@@ -56,7 +57,7 @@
     "apiKeys": "Api Keys"
   },
   "auth": {
-    "login": "login",
+    "login": "Sign in",
     "logout": "Logout",
     "signOut": "Sign out",
     "accountSettings": "Account Settings",
@@ -70,8 +71,7 @@
       "username": "Username",
       "signIn": "Sign in",
       "failed": "Sign-in failed",
-      "changeTitle": "Change your password",
-      "changeRequired": "For security, set a new password before you continue.",
+      "changeTitle": "Change password",
       "currentPassword": "Current password",
       "newPassword": "New password",
       "confirmPassword": "Confirm new password",
@@ -94,7 +94,12 @@
       "sendAnother": "Send a new code",
       "savePassword": "Save new password",
       "resetFailed": "Something went wrong. Please try again.",
-      "backToSignIn": "Back to sign in"
+      "backToSignIn": "Back to sign in",
+      "passwordChanged": "Password changed",
+      "otherSessionsSignedOut": "You've been signed out on your other devices.",
+      "usernameHint": "3 to 32 characters: letters, numbers, dots, dashes and underscores.",
+      "step": "Step {{step}} of {{total}}",
+      "codeSent": "If {{email}} has an account, we've sent it a reset code. It expires in 15 minutes."
     }
   },
   "paste": {
@@ -133,7 +138,7 @@
     "passwordProtected": "Paste is password protected",
     "decrypt": "decrypt",
     "deleteTitle": "Delete paste",
-    "deleteConfirm": "Are you sure you want to delete this paste?",
+    "deleteConfirm": "Delete this paste? This can't be undone.",
     "showCode": "show code",
     "showPreview": "show preview",
     "viewOnPastefy": "view on Pastefy",
@@ -141,7 +146,12 @@
     "deleteFailed": "Could not delete the paste",
     "addTag": "Add a tag",
     "removeTag": "Remove tag {{tag}}",
-    "tagsFailed": "Could not update the tags"
+    "tagsFailed": "Could not update the tags",
+    "deleteConfirmNamed": "Delete \"{{title}}\"? This can't be undone.",
+    "deleted": "Paste deleted",
+    "editTags": "Edit tags",
+    "noTagsYet": "No tags yet.",
+    "addTagHint": "Add a tag, then press Enter"
   },
   "comments": {
     "title": "Comments",

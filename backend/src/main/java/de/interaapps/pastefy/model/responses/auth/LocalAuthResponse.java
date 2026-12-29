@@ -4,7 +4,6 @@ import de.interaapps.pastefy.model.responses.ActionResponse;
 
 public class LocalAuthResponse extends ActionResponse {
     public String key;
-    public boolean passwordChangeRequired;
     public String message;
 
     public static LocalAuthResponse error(String message) {

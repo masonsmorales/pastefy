@@ -62,10 +62,6 @@ public class User extends Model {
     @MapperOptions(hidden = true)
     public String passwordHash;
 
-    /** Local accounts: the user must set a new password before doing anything else. */
-    @Column
-    public Boolean passwordChangeRequired = false;
-
     @Column
     public Timestamp createdAt;
 
@@ -223,10 +219,6 @@ public class User extends Model {
 
     public boolean isAdmin() {
         return type == Type.ADMIN;
-    }
-
-    public boolean isPasswordChangeRequired() {
-        return authProvider == AuthenticationProvider.LOCAL && Boolean.TRUE.equals(passwordChangeRequired);
     }
 
 

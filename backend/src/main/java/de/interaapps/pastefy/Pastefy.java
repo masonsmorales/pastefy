@@ -196,6 +196,7 @@ public class Pastefy {
                 .map("PASTEFY_LOCAL_AUTH", "pastefy.localauth")
                 .map("PASTEFY_LOCAL_ADMIN_USERNAME", "pastefy.localauth.admin.username")
                 .map("PASTEFY_LOCAL_ADMIN_PASSWORD", "pastefy.localauth.admin.password")
+                .map("PASTEFY_LOCAL_ADMIN_PASSWORD_FILE", "pastefy.localauth.admin.passwordfile")
                 .map("PASTEFY_LOCAL_REGISTRATION", "pastefy.localauth.registration")
 
                 .map("SMTP_HOST", "smtp.host")
@@ -524,7 +525,10 @@ public class Pastefy {
 
         if (localAuthEnabled) {
             System.out.println("ADDED local as auth provider" + (localRegistrationEnabled ? " (registration on)" : "") + (isPasswordResetEnabled() ? " (password reset by email on)" : ""));
-            LocalAuth.ensureDefaultAdmin(config.get("pastefy.localauth.admin.username", "admin"), config.get("pastefy.localauth.admin.password", ""));
+            LocalAuth.ensureDefaultAdmin(
+                    config.get("pastefy.localauth.admin.username", "admin"),
+                    config.get("pastefy.localauth.admin.password", ""),
+                    config.get("pastefy.localauth.admin.passwordfile", LocalAuth.DEFAULT_ADMIN_PASSWORD_FILE));
         }
 
         httpRouter.middleware("public-pastes-endpoint", exchange -> {
@@ -565,11 +569,6 @@ public class Pastefy {
                 AuthKey authKey = Repo.get(AuthKey.class).where("key", accessToken).first();
                 if ((!oAuth2Strategy.getProviders().isEmpty() || localAuthEnabled) && authKey != null) {
                     User user = Repo.get(User.class).get(authKey.userId);
-
-                    // A local account that still has to change its password is only recognised
-                    // by the endpoints needed to do that; everywhere else it acts as signed out.
-                    if (user != null && user.isPasswordChangeRequired() && !isAllowedDuringPasswordChange(exchange))
-                        user = null;
 
                     if (user != null) {
                         exchange.attrib("loggedIn", true);
@@ -692,18 +691,6 @@ public class Pastefy {
 
     public OAuth2Strategy getOAuth2Strategy() {
         return oAuth2Strategy;
-    }
-
-    private static boolean isAllowedDuringPasswordChange(org.javawebstack.http.router.Exchange exchange) {
-        String path = exchange.getPath();
-        switch (exchange.getMethod()) {
-            case GET:
-                return "/api/v2/user".equals(path) || "/api/v2/user/".equals(path);
-            case POST:
-                return "/api/v2/auth/local/password".equals(path);
-            default:
-                return false;
-        }
     }
 
     public LocalAuth getLocalAuth() {

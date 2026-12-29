@@ -22,14 +22,24 @@ function open(mode: LoginModalMode) {
   modalVisible.value = true
 }
 
+function signIn() {
+  if (currentUserStore.directLoginUrl) window.location.href = currentUserStore.directLoginUrl
+  else open('login')
+}
+
+// A menu with a single entry is an extra click for nothing, so only show it when registration is offered
+const hasMenu = computed(() => currentUserStore.registrationEnabled)
+
+function onClick(e: Event) {
+  if (hasMenu.value) menu.value?.toggle(e)
+  else signIn()
+}
+
 const items = computed(() => [
   {
     label: t('auth.local.signIn'),
     icon: 'ti ti-login',
-    command: () => {
-      if (currentUserStore.directLoginUrl) window.location.href = currentUserStore.directLoginUrl
-      else open('login')
-    },
+    command: signIn,
   },
   ...(currentUserStore.registrationEnabled
     ? [{ label: t('auth.local.newUser'), icon: 'ti ti-user-plus', command: () => open('register') }]
@@ -42,15 +52,15 @@ const items = computed(() => [
     :icon="props.iconOnly ? 'ti ti-login text-xl' : 'ti ti-user text-lg'"
     :label="props.iconOnly ? undefined : $t('auth.local.signIn')"
     :aria-label="$t('auth.local.signIn')"
-    aria-haspopup="true"
-    aria-controls="sign-in-menu"
+    :aria-haspopup="hasMenu ? 'menu' : undefined"
+    :aria-controls="hasMenu ? 'sign-in-menu' : undefined"
     severity="contrast"
     :text="!props.outlined"
     :outlined="props.outlined"
     :size="props.size"
     :loading="currentUserStore.userLoading"
-    @click="(e) => menu?.toggle(e)"
+    @click="onClick"
   />
-  <Menu id="sign-in-menu" ref="menu" :model="items" popup />
+  <Menu v-if="hasMenu" id="sign-in-menu" ref="menu" :model="items" popup />
   <LoginModal v-model:visible="modalVisible" v-model:mode="modalMode" />
 </template>

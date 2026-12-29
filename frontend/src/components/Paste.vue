@@ -160,6 +160,8 @@ const deletePaste = () => {
   confirm.require({
     message: t('paste.deleteConfirm'),
     header: t('paste.deleteTitle'),
+    acceptLabel: t('common.delete'),
+    acceptProps: { severity: 'danger' },
     accept: async () => {
       await client.delete(`/api/v2/paste/${props.pasteId}`)
       router.push({ name: 'home-page' })
@@ -493,8 +495,11 @@ const averageAiSeverity = computed(() => {
             text
             rounded
             icon="ti ti-label text-xl rotate-[-45deg]"
-            v-tooltip="{ value: 'Tags', showDelay: 500 }"
-            :aria-label="$t('common.tags')"
+            v-tooltip="{
+              value: canEditTags ? $t('paste.editTags') : $t('common.tags'),
+              showDelay: 500,
+            }"
+            :aria-label="canEditTags ? $t('paste.editTags') : $t('common.tags')"
           />
           <Button
             severity="contrast"
@@ -693,10 +698,14 @@ const averageAiSeverity = computed(() => {
           <i class="ti ti-x text-xs" />
         </button>
       </component>
+      <span v-if="canEditTags && !paste?.tags?.length" class="text-sm opacity-60">
+        {{ $t('paste.noTagsYet') }}
+      </span>
       <form v-if="canEditTags" class="flex w-full gap-1" @submit.prevent="addTag">
         <InputText
           v-model="newTag"
-          :placeholder="$t('paste.addTag')"
+          :placeholder="$t('paste.addTagHint')"
+          :aria-label="$t('paste.addTag')"
           maxlength="30"
           size="small"
           class="w-full"
