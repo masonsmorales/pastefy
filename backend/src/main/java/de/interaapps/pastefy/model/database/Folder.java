@@ -67,6 +67,9 @@ public class Folder extends Model {
 
         if (!showPrivatePastes)
             query.where("visibility", "!=", Paste.Visibility.PRIVATE);
+        else
+            // An admin can file someone else's paste here; its private pastes stay hidden from the folder's owner
+            query.and(q -> q.where("visibility", "!=", Paste.Visibility.PRIVATE).orWhere("userId", userId));
 
         return query.all();
     }
@@ -80,7 +83,15 @@ public class Folder extends Model {
     }
 
     public void delete() {
-        getPastes().forEach(paste -> paste.delete());
+        getPastes().forEach(paste -> {
+            if (userId != null && userId.equals(paste.getUserId())) {
+                paste.delete();
+            } else {
+                // Someone else's paste, filed here by an admin: take it out of the folder instead of deleting it
+                paste.setFolder((String) null);
+                paste.save();
+            }
+        });
         getFolders().forEach(folder -> folder.delete());
         super.delete();
     }

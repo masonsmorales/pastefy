@@ -165,8 +165,20 @@ public class PasteController extends HttpController {
                 paste.setTitle(request.title);
             if (request.content != null)
                 paste.setContent(request.content);
-            if (request.folder != null)
-                paste.setFolder(request.folder);
+            if (request.folder != null && !request.folder.equals(paste.getFolderId())) {
+                if (request.folder.isEmpty()) {
+                    // "" takes the paste out of its folder
+                    paste.setFolder((String) null);
+                } else {
+                    Folder target = Repo.get(Folder.class).where("key", request.folder).first();
+                    if (target == null)
+                        throw new de.interaapps.pastefy.exceptions.HTTPException(400, "That folder doesn't exist");
+                    // Admins can file any paste in any folder; everyone else only in their own folders. The paste keeps its owner.
+                    if (user.type != User.Type.ADMIN && !user.getId().equals(target.getUserId()))
+                        throw new de.interaapps.pastefy.exceptions.HTTPException(403, "You can only put a paste in one of your own folders");
+                    paste.setFolder(target);
+                }
+            }
             if (request.type != null)
                 paste.setType(request.type);
             if (request.encrypted != null)
