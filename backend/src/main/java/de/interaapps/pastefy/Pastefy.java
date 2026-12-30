@@ -306,7 +306,8 @@ public class Pastefy {
 
         getBackendPlugins().forEach(p -> p.customConfigMapping(mapping));
 
-        config.add(new EnvFile(new File(".env")).withVariables(), new MappingTryout(mapping, Config::basicEnvMapping));
+        // .env entries (read line by line; a bad line is logged and skipped) with the real environment on top
+        config.add(new EnvFile(de.interaapps.pastefy.helper.config.DotEnv.load(new File(".env"))), new MappingTryout(mapping, Config::basicEnvMapping));
         // Log unaccepted values (by variable name) and fall back to each variable's default; see ConfigValidator
         de.interaapps.pastefy.helper.config.ConfigValidator.validate(config);
 
