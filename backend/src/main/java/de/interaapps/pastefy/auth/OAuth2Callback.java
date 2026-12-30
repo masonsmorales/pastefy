@@ -11,7 +11,16 @@ import org.javawebstack.orm.Repo;
 public class OAuth2Callback implements OAuth2Strategy.HttpCallbackHandler {
     public Object handle(Exchange exchange, de.interaapps.pastefy.auth.strategies.oauth2.OAuth2Callback callback, String name) {
         User.AuthenticationProvider provider = de.interaapps.pastefy.model.database.User.AuthenticationProvider.getProviderByClass(callback.getProvider().getClass());
-        OAuth2Profile profile = callback.getProfile();
+        OAuth2Profile profile;
+        try {
+            profile = callback.getProfile();
+        } catch (RuntimeException e) {
+            profile = null;
+        }
+        // A provider that didn't return an account ID (for example after a bad or reused code) must not create or
+        // match an account: an empty ID would otherwise make a new blank account on every failed sign-in
+        if (profile == null || profile.getId() == null || profile.getId().isBlank())
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Sign-in failed or was cancelled. Please try again.");
 
         User user = Repo.get(User.class).where("authId", profile.getId()).where("authProvider", provider).first();
 
@@ -49,7 +58,8 @@ public class OAuth2Callback implements OAuth2Strategy.HttpCallbackHandler {
         Pastefy.getInstance().getSessionPolicy().start(authKey, remember);
         authKey.save();
 
-        exchange.redirect("/auth?key=" + authKey.getKey() + (remember ? "&remember=1" : ""));
+        // A single-use code, not the session key, goes in the address (see SignInCodes)
+        exchange.redirect("/auth?code=" + SignInCodes.issue(authKey.getKey()) + (remember ? "&remember=1" : ""));
         return "";
     }
 }

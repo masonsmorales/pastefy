@@ -2,6 +2,7 @@ package de.interaapps.pastefy.controller;
 
 import com.google.gson.Gson;
 import de.interaapps.pastefy.model.database.Paste;
+import de.interaapps.pastefy.Pastefy;
 import de.interaapps.pastefy.model.database.User;
 import de.interaapps.pastefy.model.responses.paste.MultiPastesElement;
 import org.javawebstack.abstractdata.AbstractObject;
@@ -63,6 +64,7 @@ public class FormDataPasteController extends HttpController {
                 paste.setContent(new Gson().toJson(multiPastesElements));
             }
 
+            Pastefy.getInstance().checkPasteSize(paste.getContent());
             paste.save();
 
 

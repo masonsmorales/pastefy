@@ -69,11 +69,15 @@ public class PasteController extends HttpController {
                 paste.setFolder(folder);
         }
 
+        Pastefy.getInstance().checkPasteSize(request.content);
         paste.setTitle(request.title);
         paste.setContent(request.content);
         paste.setEncrypted(request.encrypted);
         paste.setType(request.type);
 
+        // Only the owner can open a private paste, so a paste with no owner can't be private
+        if (user == null && request.visibility == Paste.Visibility.PRIVATE)
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Sign in to make a private paste, or choose Unlisted to share it by link");
         paste.setVisibility(request.visibility);
 
         if (request.forkedFrom != null) {
@@ -163,8 +167,10 @@ public class PasteController extends HttpController {
 
             if (request.title != null)
                 paste.setTitle(request.title);
-            if (request.content != null)
+            if (request.content != null) {
+                Pastefy.getInstance().checkPasteSize(request.content);
                 paste.setContent(request.content);
+            }
             if (request.folder != null && !request.folder.equals(paste.getFolderId())) {
                 if (request.folder.isEmpty()) {
                     // "" takes the paste out of its folder
@@ -205,6 +211,7 @@ public class PasteController extends HttpController {
                 });
                 tags.stream().filter(t -> !request.tags.contains(t)).forEach(t -> {
                     Repo.get(PasteTag.class).where("paste", paste.getKey()).where("tag", t).delete();
+                    TagListing.updateCount(t);
                 });
             }
 

@@ -56,7 +56,11 @@ public class RawController extends HttpController {
                     .map(AbstractElement::object)
                     .filter(p -> exchange.query("part").equals(p.string("name")))
                     .findFirst()
-                    .get();
+                    .orElse(null);
+            if (part == null) {
+                exchange.status(404);
+                return "404 - Part not found";
+            }
             if (part.has("contents")) {
                 return part.get("contents").string();
             }

@@ -163,6 +163,9 @@ public class PasteFileController extends HttpController {
             paste.setFileMetadata(size, HexFormat.of().formatHex(sha256.digest()));
             paste.setEncrypted(false);
             paste.setVisibility(parseVisibility(visibility));
+            // Only the owner can open a private file, so a file with no owner can't be private
+            if (user == null && paste.isPrivate())
+                throw new HTTPException(400, "Sign in to upload a private file, or choose Unlisted to share it by link");
             if (user != null) {
                 paste.setUserId(user.getId());
                 if (folderKey != null && !folderKey.isBlank()) {

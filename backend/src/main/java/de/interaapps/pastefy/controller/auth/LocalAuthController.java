@@ -30,8 +30,9 @@ public class LocalAuthController extends HttpController {
     public LocalAuthResponse login(Exchange exchange, @Body LocalLoginRequest request) {
         LocalAuth localAuth = Pastefy.getInstance().getLocalAuth();
         String username = LocalAuth.normalizeUsername(request.username);
-        String ipKey = "ip:" + exchange.remoteAddr();
-        String userKey = "user:" + username;
+        String ipKey = "ip:" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange);
+        // Per account and client address: wrong passwords from someone else's address can't lock the account
+        String userKey = "user:" + username + "@" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange);
 
         if (localAuth.getIpLimiter().isBlocked(ipKey) || localAuth.getUserLimiter().isBlocked(userKey)) {
             exchange.status(429);
@@ -111,7 +112,7 @@ public class LocalAuthController extends HttpController {
     @With({"local-auth-enabled", "local-registration-enabled"})
     public LocalAuthResponse register(Exchange exchange, @Body RegisterRequest request) {
         LocalAuth localAuth = Pastefy.getInstance().getLocalAuth();
-        String ipKey = "ip:" + exchange.remoteAddr();
+        String ipKey = "ip:" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange);
         if (localAuth.getRegistrationLimiter().isBlocked(ipKey)) {
             exchange.status(429);
             return LocalAuthResponse.error("Too many registrations from your network. Try again later.");
@@ -162,7 +163,7 @@ public class LocalAuthController extends HttpController {
     @With({"local-auth-enabled", "password-reset-enabled"})
     public LocalAuthResponse requestPasswordReset(Exchange exchange, @Body PasswordResetRequest request) {
         LocalAuth localAuth = Pastefy.getInstance().getLocalAuth();
-        String ipKey = "ip:" + exchange.remoteAddr();
+        String ipKey = "ip:" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange);
         if (localAuth.getResetIpLimiter().isBlocked(ipKey)) {
             exchange.status(429);
             return LocalAuthResponse.error("Too many reset requests from your network. Try again later.");
@@ -221,7 +222,7 @@ public class LocalAuthController extends HttpController {
             return LocalAuthResponse.error("That code is wrong or has expired");
         }
         LocalAuth.setPassword(user, request.newPassword, null);
-        Pastefy.getInstance().getLocalAuth().getUserLimiter().reset("user:" + user.authId);
+        Pastefy.getInstance().getLocalAuth().getUserLimiter().reset("user:" + user.authId + "@" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange));
         LocalAuthResponse response = new LocalAuthResponse();
         response.success = true;
         response.message = "Your password has been changed. Sign in with the new password.";

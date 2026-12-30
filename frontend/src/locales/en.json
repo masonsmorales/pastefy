@@ -1104,7 +1104,8 @@
       }
     },
     "loginViaApi": {
-      "loggingIn": "Logging in..."
+      "loggingIn": "Logging in...",
+      "codeExpired": "This sign-in link has expired or was already used. Please sign in again."
     },
     "apiKeysPage": {
       "apiDocs": "api-docs",

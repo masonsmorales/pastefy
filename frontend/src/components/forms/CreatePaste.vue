@@ -64,6 +64,15 @@ import { useAppStore } from '@/stores/app.ts'
 const currentPaste = useCurrentPasteStore()
 const currentUserStore = useCurrentUserStore()
 
+// Only the owner can open a Private paste, so signed out it falls back to Unlisted (anyone with the link)
+watch(
+  () => [currentUserStore.user, currentUserStore.userLoading, currentPaste.visibility] as const,
+  ([user, loading, visibility]) => {
+    if (!user && !loading && visibility === 'PRIVATE') currentPaste.visibility = 'UNLISTED'
+  },
+  { immediate: true },
+)
+
 const config = useConfig()
 const appStore = useAppStore()
 

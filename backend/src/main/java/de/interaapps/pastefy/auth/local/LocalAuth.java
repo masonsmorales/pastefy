@@ -129,9 +129,10 @@ public class LocalAuth {
         user.passwordHash = PasswordHasher.hash(newPassword);
         user.save();
         deleteAdminPasswordFileIfAdmin(user);
+        // Ends every other way into the account: browser sessions, API keys and third-party access tokens. A stolen
+        // session could otherwise have made an API key that keeps working after the password is changed or reset.
         var query = Repo.get(AuthKey.class)
-                .where("userId", user.id)
-                .where("type", AuthKey.Type.USER);
+                .where("userId", user.id);
         if (keepAuthKeyId != null)
             query = query.where("id", "!=", keepAuthKeyId);
         query.delete();
@@ -159,7 +160,8 @@ public class LocalAuth {
      * Checks a reset code. A wrong guess counts against the code; after
      * {@link #RESET_CODE_MAX_ATTEMPTS} wrong guesses, or once expired, the code is deleted.
      */
-    public static boolean checkResetCode(User user, String code, boolean consume) {
+    // synchronized: two guesses at once could otherwise both read the same attempt count and pass the limit
+    public static synchronized boolean checkResetCode(User user, String code, boolean consume) {
         if (user == null || code == null) return false;
         PasswordResetCode rc = Repo.get(PasswordResetCode.class).where("userId", user.id).first();
         if (rc == null) return false;

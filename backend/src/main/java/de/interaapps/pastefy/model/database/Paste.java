@@ -387,7 +387,10 @@ public class Paste extends Model {
     @Override
     public void delete() {
         Repo.get(PasteComment.class).where("paste", key).delete();
+        List<String> removedTags = getTags();
         Repo.get(PasteTag.class).where("paste", key).delete();
+        // Keep each tag's paste count right now that this paste no longer has it
+        removedTags.forEach(de.interaapps.pastefy.model.database.algorithm.TagListing::updateCount);
         Repo.get(PublicPasteEngagement.class).where("pasteId", id).delete();
         Repo.get(PasteAIInfo.class).where("pasteId", id).delete();
         Repo.get(BackgroundJob.class)

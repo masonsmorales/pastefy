@@ -124,6 +124,11 @@ public final class ConfigValidator {
             integer("PASTEFY_REMEMBER_ME_DAYS", "pastefy.session.rememberdays", "30", 1, NO_MAX),
             new Setting("PASTEFY_UPLOAD_MAX_SIZE", "pastefy.upload.maxsize", Kind.SIZE, "10MB", null, 0, 0, null, null,
                     "a size such as 10MB, 512KB, 1GB or a number of bytes (0 turns uploads off)"),
+            new Setting("PASTEFY_PASTE_MAX_SIZE", "pastefy.paste.maxsize", Kind.SIZE, "10MB", null, 0, 0, null, null,
+                    "a size such as 10MB, 512KB, 1GB or a number of bytes (0 means no limit)"),
+            new Setting("PASTEFY_TRUSTED_PROXIES", "pastefy.trustedproxies", Kind.PATTERN, null, null, 0, 0, null,
+                    Pattern.compile("^\\s*[0-9A-Fa-f:.]+(/[0-9]{1,3})?(\\s*,\\s*[0-9A-Fa-f:.]+(/[0-9]{1,3})?)*\\s*,?\\s*$"),
+                    "a comma-separated list of IP addresses or CIDR ranges, such as 172.16.0.0/12,127.0.0.1"),
 
             choice("SMTP_SECURITY", "smtp.security", "starttls", "starttls", "ssl", "none"),
             computedInteger("SMTP_PORT", "smtp.port", "587, or 465 when SMTP_SECURITY is ssl", 1, PORT_MAX),

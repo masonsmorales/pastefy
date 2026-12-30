@@ -23,11 +23,11 @@ public class ListQueryParameters {
         int configLimit = Pastefy.getInstance().getConfig().getInt("pastefy.paginaton.pagelimit", 50);
 
         if (exchange.query("page") != null)
-            page = Integer.parseInt(exchange.query("page"));
+            page = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page", 1);
 
         pageLimit = configLimit;
         if (exchange.query("page_limit") != null)
-            pageLimit = exchange.query("page_limit", Integer.class);
+            pageLimit = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page_limit", configLimit);
 
         if (exchange.query("search") != null)
             search = exchange.query("search");

@@ -58,9 +58,7 @@ public class UserController extends HttpController {
             throw new PermissionsDeniedException();
 
         UserPastesResponse response = new UserPastesResponse();
-        int page = 0;
-        if (exchange.getQueryParameters().has("page"))
-            page = Integer.parseInt(exchange.getQueryParameters().get("page").string()) - 1;
+        int page = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page", 1) - 1;
 
         response.pastes = Repo.get(Paste.class).where("userId", user.getId()).whereNull("folder").order("updated_at", true).limit(10).offset(page * 10).all().stream().map(paste -> PasteResponse.create(paste, exchange, user, false, false)).collect(Collectors.toList());
         response.folder = Repo.get(Folder.class).where("userId", user.getId()).whereNull("parent").order("updated_at", true).all().stream().map(folder -> new FolderResponse(folder, !exchange.getQueryParameters().has("hide_children"))).collect(Collectors.toList());
@@ -107,9 +105,7 @@ public class UserController extends HttpController {
             authKey.checkPermission("sharedpastes:read");
 
         List<PasteResponse> pastes = new ArrayList<>();
-        int page = 0;
-        if (exchange.getQueryParameters().has("page"))
-            page = Integer.parseInt(exchange.getQueryParameters().get("page").string()) - 1;
+        int page = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page", 1) - 1;
 
         pastes = Repo.get(SharedPaste.class)
                 .where("targetId", user.getId())

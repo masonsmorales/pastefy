@@ -36,7 +36,6 @@ import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.connection.MySQL;
 import org.javawebstack.orm.connection.SQL;
 import org.javawebstack.orm.connection.SQLite;
-import org.javawebstack.orm.connection.pool.MinMaxScaler;
 import org.javawebstack.orm.connection.pool.SQLPool;
 import org.javawebstack.orm.exception.ORMConfigurationException;
 import org.javawebstack.orm.mapper.AbstractDataTypeMapper;
@@ -46,7 +45,6 @@ import org.javawebstack.webutils.config.Mapping;
 import org.javawebstack.webutils.config.MappingTryout;
 import org.javawebstack.webutils.middleware.CORSPolicy;
 import org.javawebstack.webutils.middleware.MultipartPolicy;
-import org.javawebstack.webutils.middleware.RateLimitMiddleware;
 import picocli.CommandLine;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
@@ -209,6 +207,8 @@ public class Pastefy {
 
                 .map("PASTEFY_UPLOAD_MAX_SIZE", "pastefy.upload.maxsize")
                 .map("PASTEFY_UPLOAD_DIR", "pastefy.upload.dir")
+                .map("PASTEFY_PASTE_MAX_SIZE", "pastefy.paste.maxsize")
+                .map("PASTEFY_TRUSTED_PROXIES", "pastefy.trustedproxies")
 
                 .map("SMTP_HOST", "smtp.host")
                 .map("SMTP_PORT", "smtp.port")
@@ -315,6 +315,12 @@ public class Pastefy {
 
         sessionPolicy = de.interaapps.pastefy.auth.SessionPolicy.from(config);
 
+        java.util.List<String> badProxies = de.interaapps.pastefy.helper.net.ClientAddress.configure(config.get("pastefy.trustedproxies", ""));
+        if (!badProxies.isEmpty())
+            System.err.println("CONFIG ERROR: PASTEFY_TRUSTED_PROXIES has entries that aren't IP addresses or CIDR ranges: " + String.join(", ", badProxies) + ". They are ignored.");
+        if (de.interaapps.pastefy.helper.net.ClientAddress.hasTrustedProxies())
+            System.out.println("CLIENT ADDRESSES: read from X-Forwarded-For on connections from PASTEFY_TRUSTED_PROXIES");
+
         String uploadMax = config.get("pastefy.upload.maxsize", "10MB");
         long uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(uploadMax);
         if (uploadMaxBytes < 0) {
@@ -322,6 +328,9 @@ public class Pastefy {
             uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
         }
         fileStorage = new de.interaapps.pastefy.helper.files.FileStorage(config.get("pastefy.upload.dir", "uploads"), uploadMaxBytes);
+        // Largest text paste; 0 means no limit (upstream behavior). Checked again by ConfigValidator.
+        pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(config.get("pastefy.paste.maxsize", "10MB"));
+        if (pasteMaxBytes < 0) pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
         loginRequiredForCreate = loginRequired || config.get("pastefy.loginrequired.create", "false").toLowerCase(Locale.ROOT).equals("true");
         loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
@@ -389,7 +398,8 @@ public class Pastefy {
             }
 
 
-            SQLPool sqlPool = new SQLPool(new MinMaxScaler(config.getInt("database.pool.min", 20), config.getInt("database.pool.max", 50)), factory);
+            // Grows with demand but never shrinks: the library's shrinking races with requests taking connections (NPE under bursts)
+            SQLPool sqlPool = new SQLPool(new de.interaapps.pastefy.helper.db.GrowOnlyPoolScaling(config.getInt("database.pool.min", 20), config.getInt("database.pool.max", 50)), factory);
 
 
             /*if (this.isDevMode()) sqlPool.addQueryLogger((query, parameters) -> {
@@ -494,6 +504,36 @@ public class Pastefy {
 
         httpRouter.beforeInterceptor(new MultipartPolicy(config.get("http.server.tmp", null)));
 
+        // Request bodies are read into memory, so refuse ones larger than any paste or upload could be before reading
+        httpRouter.beforeInterceptor(exchange -> {
+            String length = exchange.header("Content-Length");
+            String type = exchange.header("Content-Type");
+            boolean multipart = type != null && type.toLowerCase(Locale.ROOT).startsWith("multipart/");
+            long overhead = 1024L * 1024;
+            long uploadCap = fileStorage.isEnabled() ? fileStorage.getMaxSize() + overhead : 0;
+            long textCap = pasteMaxBytes > 0 ? pasteMaxBytes + overhead : -1;
+            long cap = multipart ? Math.max(uploadCap, textCap) : textCap;
+            if (length == null) {
+                String chunked = exchange.header("Transfer-Encoding");
+                // Only the file upload reads its body as a stream with its own limit
+                if (chunked != null && chunked.toLowerCase(Locale.ROOT).contains("chunked") && cap >= 0
+                        && !"/api/v2/paste/file".equals(exchange.getPath())) {
+                    return rejectBody(exchange, 411, "Send a Content-Length header with this request.");
+                }
+                return false;
+            }
+            long n;
+            try {
+                n = Long.parseLong(length.trim());
+            } catch (NumberFormatException e) {
+                return rejectBody(exchange, 400, "Invalid Content-Length");
+            }
+            if (cap >= 0 && n > cap)
+                return rejectBody(exchange, 413, "The request is larger than this server accepts ("
+                        + de.interaapps.pastefy.helper.files.FileStorage.human(cap - overhead) + ").");
+            return false;
+        });
+
         if (fileStorage.isEnabled()) {
             try {
                 fileStorage.init();
@@ -523,6 +563,9 @@ public class Pastefy {
                 HTTPException httpException = (HTTPException) throwable;
                 exchange.status(httpException.status);
             }
+            // A request body that fails its field rules is the client's mistake, not a server error
+            if (throwable instanceof org.javawebstack.validator.ValidationException)
+                exchange.status(400);
 
             return new ExceptionResponse(throwable);
         });
@@ -577,11 +620,11 @@ public class Pastefy {
         });
 
         if (getConfig().has("ratelimiter.millis"))
-            httpRouter.middleware("rate-limiter", new RateLimitMiddleware(getConfig().getInt("ratelimiter.millis", 5000), getConfig().getInt("ratelimiter.limit", 5)).createAutoDeadRateLimitsRemover(1000 * 60 * 10));
+            httpRouter.middleware("rate-limiter", new de.interaapps.pastefy.helper.net.RequestRateLimiter(getConfig().getInt("ratelimiter.millis", 5000), getConfig().getInt("ratelimiter.limit", 5)));
         else
             httpRouter.middleware("rate-limiter", e -> null);
 
-        httpRouter.middleware("image-rate-limiter", new RateLimitMiddleware(5000, 3).createAutoDeadRateLimitsRemover(1000 * 60 * 10));
+        httpRouter.middleware("image-rate-limiter", new de.interaapps.pastefy.helper.net.RequestRateLimiter(5000, 3));
 
         httpRouter.beforeInterceptor(exchange -> {
             exchange.header("Server", "InteraApps-Pastefy");
@@ -596,10 +639,14 @@ public class Pastefy {
                 accessToken = exchange.bearerAuth();
             } else if (exchange.header("Authorization") != null) {
                 if (exchange.header("Authorization").startsWith("Basic ")) {
-                    String authorization = new String(Base64.getDecoder().decode(exchange.header("Authorization").substring(6)));
-                    String[] parts = authorization.split(":");
-                    if (parts.length == 2) {
-                        accessToken = parts[1];
+                    try {
+                        String authorization = new String(Base64.getDecoder().decode(exchange.header("Authorization").substring(6).trim()));
+                        String[] parts = authorization.split(":");
+                        if (parts.length == 2) {
+                            accessToken = parts[1];
+                        }
+                    } catch (IllegalArgumentException e) {
+                        // Not valid Base64: treat the request as signed out instead of failing with a 500
                     }
                 }
             }
@@ -757,6 +804,29 @@ public class Pastefy {
 
     public boolean isLocalRegistrationEnabled() {
         return localRegistrationEnabled;
+    }
+
+    private long pasteMaxBytes;
+
+    /** Largest text paste in bytes (PASTEFY_PASTE_MAX_SIZE); 0 means no limit. */
+    public long getPasteMaxBytes() {
+        return pasteMaxBytes;
+    }
+
+    /** Throws 413 when a paste's text is over PASTEFY_PASTE_MAX_SIZE. */
+    public void checkPasteSize(String content) {
+        if (pasteMaxBytes <= 0 || content == null) return;
+        if (content.length() > pasteMaxBytes || content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > pasteMaxBytes)
+            throw new HTTPException(413, "The paste is larger than this server's limit of "
+                    + de.interaapps.pastefy.helper.files.FileStorage.human(pasteMaxBytes) + ".");
+    }
+
+    private static boolean rejectBody(org.javawebstack.http.router.Exchange exchange, int status, String message) {
+        exchange.status(status);
+        exchange.contentType("application/json");
+        exchange.header("Connection", "close");
+        exchange.write(new Gson().toJson(java.util.Map.of("success", false, "error", true, "message", message)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return true;
     }
 
     /** Whether signed-out visitors may add, change or remove tags on public pastes (PASTEFY_ANONYMOUS_TAG_EDITING). */

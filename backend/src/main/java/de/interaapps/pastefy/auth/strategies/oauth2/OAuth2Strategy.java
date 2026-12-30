@@ -51,19 +51,55 @@ public class OAuth2Strategy extends Strategy {
                 return;
             }
 
+            // Plain OAuth 2.0 providers (Discord, GitHub, Twitch, InteraApps, custom): a single-use state value bound to the
+            // browser by cookie stops another site from finishing a sign-in in the visitor's browser (login CSRF)
+            final String cookiePath = prefixUrl + "/" + name;
             httpRouter.get(prefixUrl + "/" + name, e -> {
-                e.redirect(oauth2.redirect(host + callbackUrl));
+                String state = newState();
+                String url = oauth2.redirect(host + callbackUrl);
+                e.redirect(url + (url.contains("?") ? "&" : "?") + "state=" + state);
+                e.socket().addResponseHeader("Set-Cookie", stateCookie(name, state, cookiePath, STATE_TTL_SECONDS));
                 setRememberCookie(e, prefixUrl);
                 return "";
             });
 
             httpRouter.get(callbackUrl, e -> {
-                return httpCallbackHandler.handle(e, oauth2.callback(e.getQueryParameters(), host + callbackUrl), name);
+                String expected = OidcLoginFlow.readCookieValue(e.header("Cookie"), STATE_COOKIE_PREFIX + name);
+                e.socket().addResponseHeader("Set-Cookie", stateCookie(name, "", cookiePath, 0));
+                String state = e.query("state");
+                if (expected == null || expected.isEmpty() || state == null
+                        || !java.security.MessageDigest.isEqual(expected.getBytes(java.nio.charset.StandardCharsets.US_ASCII), state.getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
+                    throw new HTTPException(400, "Sign-in failed or was cancelled. Please try again.");
+                if (e.query("error") != null || e.query("code") == null || e.query("code").isBlank())
+                    throw new HTTPException(400, "Sign-in failed or was cancelled. Please try again.");
+                OAuth2Callback callback;
+                try {
+                    callback = oauth2.callback(e.getQueryParameters(), host + callbackUrl);
+                } catch (RuntimeException ex) {
+                    throw new HTTPException(400, "Sign-in failed or was cancelled. Please try again.");
+                }
+                if (callback == null || callback.getAccessToken() == null || callback.getAccessToken().isBlank())
+                    throw new HTTPException(400, "Sign-in failed or was cancelled. Please try again.");
+                return httpCallbackHandler.handle(e, callback, name);
             });
         });
     }
 
     public static final String REMEMBER_COOKIE = "pastefy_remember";
+    public static final String STATE_COOKIE_PREFIX = "pastefy_oauth_state_";
+    private static final int STATE_TTL_SECONDS = 600;
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
+
+    private static String newState() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String stateCookie(String providerName, String value, String path, int maxAge) {
+        return STATE_COOKIE_PREFIX + providerName + "=" + value + "; Path=" + path + "; Max-Age=" + maxAge + "; HttpOnly; SameSite=Lax"
+                + (host != null && host.startsWith("https://") ? "; Secure" : "");
+    }
 
     /**
      * Carries the "Remember me" choice through the provider's redirect. It only lengthens the session created for

@@ -228,6 +228,9 @@ public class User extends Model {
 
     public void delete() {
         Repo.get(Paste.class).where("userId", id).get().forEach(Paste::delete);
+        // Folder.delete takes other people's pastes (filed here by an admin) out of the folder instead of leaving them
+        // pointing at a folder that no longer exists; it also deletes subfolders
+        Repo.get(Folder.class).where("userId", id).whereNull("parent").all().forEach(Folder::delete);
         Repo.get(Folder.class).where("userId", id).delete();
         Repo.get(AuthKey.class).where("userId", id).delete();
         Repo.get(Notification.class).where("userId", id).delete();

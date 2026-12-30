@@ -34,17 +34,23 @@ public class AdminController extends HttpController {
         return query.order("created_at", true).all();
     }
 
+    private static User findUser(String id) {
+        User user = Repo.get(User.class).get(id);
+        if (user == null) throw new de.interaapps.pastefy.exceptions.NotFoundException();
+        return user;
+    }
+
     @Get("/users/{id}")
     public User getUser(@Path("id") String id, @Attrib("authkey") AuthKey authKey) {
         authKey.checkPermission("admin.users:read");
-        return Repo.get(User.class).get(id);
+        return findUser(id);
     }
 
     @Delete("/users/{id}")
     public ActionResponse removeUser(@Path("id") String id, @Attrib("authkey") AuthKey authKey) {
         authKey.checkPermission("admin.users:delete");
 
-        Repo.get(User.class).get(id).delete();
+        findUser(id).delete();
 
         return new ActionResponse(true);
     }
@@ -53,7 +59,7 @@ public class AdminController extends HttpController {
     public ActionResponse editUser(@Body EditUserRequest request, @Attrib("authkey") AuthKey authKey, @Path("id") String id) {
         authKey.checkPermission("admin.users:edit");
 
-        User user = Repo.get(User.class).get(id);
+        User user = findUser(id);
 
         if (request.uniqueName != null)
             user.uniqueName = request.uniqueName;
