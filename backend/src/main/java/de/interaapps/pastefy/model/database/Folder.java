@@ -82,18 +82,50 @@ public class Folder extends Model {
         return Repo.get(Folder.class).where("parent", key).order("updated_at", true).all();
     }
 
+    private boolean ownsPaste(Paste paste) {
+        return userId != null && userId.equals(paste.getUserId());
+    }
+
+    /**
+     * Deletes the folder and its subfolders. The folder owner's pastes in them are deleted, private ones included
+     * (upstream skipped private pastes and left them pointing at the deleted folder). Other people's pastes, filed here
+     * by an admin, are taken out of the folder and kept.
+     */
     public void delete() {
-        getPastes().forEach(paste -> {
-            if (userId != null && userId.equals(paste.getUserId())) {
+        Repo.get(Paste.class).where("folder", key).all().forEach(paste -> {
+            if (ownsPaste(paste)) {
                 paste.delete();
             } else {
-                // Someone else's paste, filed here by an admin: take it out of the folder instead of deleting it
                 paste.setFolder((String) null);
                 paste.save();
             }
         });
         getFolders().forEach(folder -> folder.delete());
         super.delete();
+    }
+
+    /** What delete() would do, counted over this folder and its subfolders, for the confirmation dialog. */
+    public static class DeleteSummary {
+        public int deletedPastes;
+        public int keptPastes;
+        public int subfolders;
+    }
+
+    public DeleteSummary deleteSummary() {
+        DeleteSummary summary = new DeleteSummary();
+        addToSummary(summary);
+        return summary;
+    }
+
+    private void addToSummary(DeleteSummary summary) {
+        Repo.get(Paste.class).where("folder", key).all().forEach(paste -> {
+            if (ownsPaste(paste)) summary.deletedPastes++;
+            else summary.keptPastes++;
+        });
+        getFolders().forEach(child -> {
+            summary.subfolders++;
+            child.addToSummary(summary);
+        });
     }
 
     public Folder getParent() {
