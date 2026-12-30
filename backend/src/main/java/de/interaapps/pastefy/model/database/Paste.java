@@ -78,6 +78,7 @@ public class Paste extends Model {
     @Filterable
     private Visibility visibility = Visibility.PUBLIC;
     @Column
+    @Filterable
     private StorageType storageType = StorageType.DATABASE;
     @Column
     private Integer version = 0;
