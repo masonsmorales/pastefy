@@ -74,6 +74,9 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - README setup guides for Google, Microsoft, the admin account, registration, SMTP, file uploads, time zones and sessions. `.env.example` and `docker-compose.yml` list the new settings, and `docker-compose.yml` mounts a volume for uploads.
 
 ### Fixed
+- `HTTP_SERVER_MIN_THREADS`, `HTTP_SERVER_MIN_MAXTHREADS` and `HTTP_SERVER_MIN_MAXTHREADS_CPU_MULTIPLIER` had no effect, because they were read before settings loaded. They now set the server's thread limit.
+- The README's custom OIDC example used `OAUTH2_CUSTOM_*` names, which Pastefy never read. It now uses the `OAUTH2_OIDC_*` names the code reads.
+- The Dockerfile declared port 1337, but Pastefy listens on 80 unless `HTTP_SERVER_PORT` says otherwise. It now declares 80.
 - A quoted value in `.env`, such as `PASTEFY_ANONYMOUS_TAG_EDITING="true"`, was read with its quotes, so a true/false or number setting written that way didn't take effect. Spaces and one pair of surrounding quotes are now removed before such settings are read.
 - Explore and other pages could fail with a 500 `ConcurrentModificationException` when several lists loaded at once soon after the server started. The JSON mapper's type cache is now filled on one thread at startup.
 - Browsers that had used an earlier Pastefy kept Unlisted as the default visibility for new pastes, because that old default was saved in the browser. It's changed to Public once; a choice made afterwards is kept.

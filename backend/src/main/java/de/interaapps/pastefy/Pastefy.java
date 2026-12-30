@@ -116,13 +116,14 @@ public class Pastefy {
 
         UndertowHTTPSocketServer undertowHTTPSocketServer = new UndertowHTTPSocketServer();
 
-        undertowHTTPSocketServer.setMaxThreads(Math.max(config.getInt("http.server.min.threads", 8), config.getInt("http.server.min.maxthreads", cpu * config.getInt("http.server.min.maxthreadscpumultiplier", 4))));
-
         httpRouter = new HTTPRouter(undertowHTTPSocketServer);
 
         initPlugins();
 
         setupConfig();
+
+        // Read after setupConfig() so HTTP_SERVER_MIN_* take effect; the server only uses this when it starts
+        undertowHTTPSocketServer.setMaxThreads(Math.max(config.getInt("http.server.min.threads", 8), config.getInt("http.server.min.maxthreads", cpu * config.getInt("http.server.min.maxthreadscpumultiplier", 4))));
         setupPassport();
         setupModels();
         setupElastic();

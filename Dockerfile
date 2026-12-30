@@ -22,5 +22,5 @@ FROM eclipse-temurin:17
 COPY --from=build /home/app/target/backend.jar /usr/local/lib/backend.jar
 # COPY .env .env
 
-EXPOSE 1337
+EXPOSE 80
 ENTRYPOINT ["java","-jar","/usr/local/lib/backend.jar", "start"]

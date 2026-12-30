@@ -278,8 +278,6 @@ On start, Pastefy checks every setting with a fixed form (true/false, numbers, s
 | `PASTEFY_LOG_TIMEZONE` | the server's time zone | an IANA name such as `America/Los_Angeles`; only as a real environment variable, not in `.env` |
 | `PASTEFY_DEV` | `false` | `true` or `false` |
 
-The three `HTTP_SERVER_MIN_*` variables are read before settings are loaded, so they currently have no effect and the defaults always apply. This is upstream behavior.
-
 **Database**
 
 | Variable | Default | Accepted values |
@@ -435,11 +433,11 @@ OAUTH2_INTERAAPPS_CLIENT_SECRET=ASDFASDF
 
 #### Custom OIDC Example
 ```properties
-OAUTH2_CUSTOM_CLIENT_ID=CLIENT_ID
-OAUTH2_CUSTOM_CLIENT_SECRET=SECRET
-OAUTH2_CUSTOM_AUTH_ENDPOINT=https://accounts.interaapps.de/auth/oauth2
-OAUTH2_CUSTOM_TOKEN_ENDPOINT=https://accounts.interaapps.de/api/v2/authorization/oauth2/access_token
-OAUTH2_CUSTOM_USERINFO_ENDPOINT=https://accounts.interaapps.de/api/v2/oidc/userinfo
+OAUTH2_OIDC_CLIENT_ID=CLIENT_ID
+OAUTH2_OIDC_CLIENT_SECRET=SECRET
+OAUTH2_OIDC_AUTH_ENDPOINT=https://accounts.interaapps.de/auth/oauth2
+OAUTH2_OIDC_TOKEN_ENDPOINT=https://accounts.interaapps.de/api/v2/authorization/oauth2/access_token
+OAUTH2_OIDC_USERINFO_ENDPOINT=https://accounts.interaapps.de/api/v2/oidc/userinfo
 ```
 
 ## Develop
