@@ -48,6 +48,8 @@ public class Paste extends Model {
     @Column
     public Timestamp updatedAt;
     protected String cachedContents = null;
+    /** The S3 copy this paste pointed to before its text was replaced, so the new copy can retire it (not saved). */
+    protected transient String replacedStorageReference = null;
     @Column
     private int id;
     @Column(size = 8)
@@ -76,8 +78,9 @@ public class Paste extends Model {
     private Type type = Type.PASTE;
     @Column
     @Filterable
-    private Visibility visibility = Visibility.UNLISTED;
+    private Visibility visibility = Visibility.PUBLIC;
     @Column
+    @Filterable
     private StorageType storageType = StorageType.DATABASE;
     @Column
     private Integer version = 0;
@@ -166,6 +169,8 @@ public class Paste extends Model {
     }
 
     public void setContent(String content) {
+        if (storageType == StorageType.S3 && replacedStorageReference == null)
+            replacedStorageReference = this.content;
         this.content = content;
         updateContentMetadata(content);
         this.storageType = StorageType.DATABASE;
@@ -281,8 +286,41 @@ public class Paste extends Model {
         return folder;
     }
 
+    /**
+     * Sets the expiry from an ISO-8601 time with an offset (for example {@code 2026-12-30T02:00:00Z}) or the older
+     * zoneless {@code yyyy-MM-dd HH:mm:ss}, which is read in the server's time zone.
+     */
     public void setExpireAt(String timeString) {
-        this.expireAt = Timestamp.valueOf(timeString);
+        java.time.Instant instant = de.interaapps.pastefy.helper.time.TimeFormat.parse(timeString);
+        if (instant == null)
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Invalid expiry time. Use ISO-8601, for example 2026-12-30T02:00:00Z");
+        // MySQL and MariaDB TIMESTAMP columns end in January 2038; a later expiry fails or is stored as already expired
+        if (instant.isAfter(MAX_TIMESTAMP) && de.interaapps.pastefy.Pastefy.getInstance().usesMySQL())
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "The expiry can't be later than January 18, 2038 on this server's database");
+        this.expireAt = Timestamp.from(instant);
+    }
+
+    /** Last moment a MySQL or MariaDB TIMESTAMP column can hold. */
+    public static final java.time.Instant MAX_TIMESTAMP = java.time.Instant.parse("2038-01-19T03:14:07Z");
+
+    public void clearExpireAt() {
+        this.expireAt = null;
+    }
+
+    /** Size and SHA-256 of an uploaded file, for pastes of type FILE. */
+    public void setFileMetadata(long size, String sha256) {
+        this.content = "";
+        this.storageType = StorageType.DATABASE;
+        this.length = (int) Math.min(size, Integer.MAX_VALUE);
+        this.hash = sha256;
+    }
+
+    public boolean isFile() {
+        return type == Type.FILE;
+    }
+
+    public PasteFile getFile() {
+        return isFile() ? PasteFile.forPaste(key) : null;
     }
 
     public Type getType() {
@@ -346,7 +384,8 @@ public class Paste extends Model {
         super.save();
 
         boolean bigEnoughForS3 = content != null && content.length() > Pastefy.getInstance().getConfig().getInt("minio.pastesize.threshold", -1);
-        if (Pastefy.getInstance().isMinioEnabled() && (storageType == StorageType.S3 || bigEnoughForS3)) {
+        // File pastes keep their bytes in the upload directory, so there is no text to move to S3
+        if (Pastefy.getInstance().isMinioEnabled() && type != Type.FILE && (storageType == StorageType.S3 || bigEnoughForS3)) {
             Pastefy.getInstance().executeAsync(() -> MinioPaste.store(this));
         }
 
@@ -362,7 +401,10 @@ public class Paste extends Model {
     @Override
     public void delete() {
         Repo.get(PasteComment.class).where("paste", key).delete();
+        List<String> removedTags = getTags();
         Repo.get(PasteTag.class).where("paste", key).delete();
+        // Keep each tag's paste count right now that this paste no longer has it
+        removedTags.forEach(de.interaapps.pastefy.model.database.algorithm.TagListing::updateCount);
         Repo.get(PublicPasteEngagement.class).where("pasteId", id).delete();
         Repo.get(PasteAIInfo.class).where("pasteId", id).delete();
         Repo.get(BackgroundJob.class)
@@ -373,12 +415,25 @@ public class Paste extends Model {
         if (storageType == StorageType.S3) {
             Pastefy.getInstance().executeAsync(() -> MinioPaste.delete(this));
         }
-        if (indexedInElastic != null && indexedInElastic) {
-            Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(this));
+        if (type == Type.FILE) {
+            PasteFile file = PasteFile.forPaste(key);
+            if (file != null) {
+                Pastefy.getInstance().getFileStorage().delete(file.storagePath);
+                file.delete();
+            }
+        }
+        // Always, not only when marked indexed: a failed reindex leaves the flag false while an old copy is still searchable
+        if (Pastefy.getInstance().isElasticsearchEnabled()) {
+            int pasteId = id;
+            Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(pasteId));
         }
 
         super.delete();
         PasteContentCache.deleteCachedContent(this);
+    }
+
+    public String getReplacedStorageReference() {
+        return replacedStorageReference;
     }
 
     public StorageType getStorageType() {
@@ -415,7 +470,8 @@ public class Paste extends Model {
 
     public enum Type {
         PASTE,
-        MULTI_PASTE
+        MULTI_PASTE,
+        FILE
     }
 
 

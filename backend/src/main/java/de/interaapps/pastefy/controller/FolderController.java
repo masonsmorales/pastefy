@@ -53,6 +53,7 @@ public class FolderController extends HttpController {
     }
 
     @Get
+    @With({"auth-login-required-read"})
     public List<FolderResponse> getFolders(Exchange exchange, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
         if (authKey != null)
             authKey.checkPermission("folders:read");
@@ -79,7 +80,26 @@ public class FolderController extends HttpController {
             throw new NotFoundException();
         }
 
-        return new FolderResponse(folder, true, !exchange.getQueryParameters().has("hide_children"), true, user != null && user.id.equals(folder.userId));
+        boolean owner = user != null && user.id.equals(folder.userId);
+        // Unlisted pastes are listed only to the folder's owner and admins; anyone else needs the paste's own link
+        return new FolderResponse(folder, true, !exchange.getQueryParameters().has("hide_children"), true, owner, owner || (user != null && user.isAdmin()));
+    }
+
+    // Counts for the delete confirmation: the owner's pastes that would be deleted, other people's pastes that would be
+    // taken out and kept, and subfolders. Only the folder's owner and admins can see it; it has no paste content.
+    @Get("/{id}/delete-summary")
+    @With({"auth", "awaiting-access-check", "blocked-check"})
+    public Folder.DeleteSummary getDeleteSummary(@Path("id") String id, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
+        if (authKey != null)
+            authKey.checkPermission("folders:read");
+
+        Folder folder = Repo.get(Folder.class).where("key", id).first();
+        if (folder == null)
+            throw new NotFoundException();
+        if (!user.getId().equals(folder.getUserId()) && user.type != User.Type.ADMIN)
+            throw new de.interaapps.pastefy.exceptions.PermissionsDeniedException();
+
+        return folder.deleteSummary();
     }
 
     @Delete("/{id}")

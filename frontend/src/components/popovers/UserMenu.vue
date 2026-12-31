@@ -82,6 +82,7 @@ const emit = defineEmits(['elementClicked'])
     @click="
       () => {
         emit('elementClicked')
+        appStore.settingsTab = 'app-settings'
         appStore.settingsModalShown = true
       }
     "
@@ -106,6 +107,23 @@ const emit = defineEmits(['elementClicked'])
     fluid
     class="justify-start"
     @click="emit('elementClicked')"
+  />
+  <Button
+    v-if="currentUserStore.user?.logged_in && currentUserStore.user.auth_type !== 'interaapps'"
+    text
+    icon="ti ti-user text-lg"
+    :label="$t('auth.accountSettings')"
+    severity="contrast"
+    size="small"
+    fluid
+    class="justify-start"
+    @click="
+      () => {
+        emit('elementClicked')
+        appStore.settingsTab = 'account'
+        appStore.settingsModalShown = true
+      }
+    "
   />
   <Button
     as="router-link"

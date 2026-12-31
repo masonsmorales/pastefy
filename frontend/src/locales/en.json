@@ -46,7 +46,16 @@
     "theme": "Theme",
     "defaultVisibility": "Default Visibility",
     "language": "Language",
-    "browserLanguage": "Browser language"
+    "browserLanguage": "Browser language",
+    "account": "Account",
+    "timeZone": {
+      "title": "Time zone",
+      "automatic": "Automatic: this device ({{zone}})",
+      "search": "Search by city or UTC offset",
+      "preview": "Times will look like: {{example}}",
+      "saved": "Time zone saved",
+      "saveFailed": "Couldn't save the time zone. Please try again."
+    }
   },
   "nav": {
     "home": "Home",
@@ -56,7 +65,7 @@
     "apiKeys": "Api Keys"
   },
   "auth": {
-    "login": "login",
+    "login": "Sign in",
     "logout": "Logout",
     "signOut": "Sign out",
     "accountSettings": "Account Settings",
@@ -65,7 +74,44 @@
     "awaitingMessage": "Hello {{name}}, please wait until an admin activates your account.",
     "blockedMessage": "Hello {{name}}, you have been blocked.",
     "logoutConfirm": "Are you sure you want to log out?",
-    "password": "Password"
+    "password": "Password",
+    "local": {
+      "username": "Username",
+      "signIn": "Sign in",
+      "failed": "Sign-in failed",
+      "changeTitle": "Change password",
+      "currentPassword": "Current password",
+      "newPassword": "New password",
+      "confirmPassword": "Confirm new password",
+      "changeSubmit": "Change password",
+      "mismatch": "The new passwords don't match",
+      "changeFailed": "Could not change the password",
+      "newUser": "New user? Register here",
+      "haveAccount": "Already have an account? Sign in",
+      "registerTitle": "Create an account",
+      "register": "Create account",
+      "registerFailed": "Could not create the account",
+      "email": "Email",
+      "emailUse": "Your email is only used to reset your password.",
+      "forgotPassword": "Forgot password?",
+      "resetTitle": "Reset your password",
+      "resetIntro": "Enter the email address on your account and we'll send you a reset code.",
+      "sendCode": "Send code",
+      "code": "Reset code",
+      "verifyCode": "Continue",
+      "sendAnother": "Send a new code",
+      "savePassword": "Save new password",
+      "resetFailed": "Something went wrong. Please try again.",
+      "backToSignIn": "Back to sign in",
+      "passwordChanged": "Password changed",
+      "otherSessionsSignedOut": "You've been signed out on your other devices.",
+      "usernameHint": "3 to 32 characters: letters, numbers, dots, dashes and underscores.",
+      "step": "Step {{step}} of {{total}}",
+      "codeSent": "If {{email}} has an account, we've sent it a reset code. It expires in 15 minutes."
+    },
+    "rememberMe": "Remember me",
+    "rememberMeOn": "Keeps you signed in on this device for {{days}} days. Leave it off on a shared computer.",
+    "rememberMeOff": "You'll be signed out when you close the browser or after a while without activity."
   },
   "paste": {
     "myPastes": "My Pastes",
@@ -94,6 +140,8 @@
     "loginRequired": "Login is required to create pastes",
     "passwordOptional": "password (optional)",
     "folderOptional": "folder (optional)",
+    "newFolder": "New folder",
+    "newFolderFailed": "The folder couldn't be created. Try again.",
     "tagsOptional": "tags (optional, comma-separated)",
     "addMetadataWithAi": "Add file extension and tags with AI",
     "editing": "Editing {{id}}",
@@ -103,11 +151,21 @@
     "passwordProtected": "Paste is password protected",
     "decrypt": "decrypt",
     "deleteTitle": "Delete paste",
-    "deleteConfirm": "Are you sure you want to delete this paste?",
+    "deleteConfirm": "Delete this paste? This can't be undone.",
     "showCode": "show code",
     "showPreview": "show preview",
     "viewOnPastefy": "view on Pastefy",
-    "openInEditor": "open in paste editor"
+    "openInEditor": "open in paste editor",
+    "deleteFailed": "Could not delete the paste",
+    "addTag": "Add a tag",
+    "generateAiSummary": "Generate AI summary",
+    "removeTag": "Remove tag {{tag}}",
+    "tagsFailed": "Could not update the tags",
+    "deleteConfirmNamed": "Delete \"{{title}}\"? This can't be undone.",
+    "deleted": "Paste deleted",
+    "editTags": "Edit tags",
+    "noTagsYet": "No tags yet.",
+    "addTagHint": "Add a tag, then press Enter"
   },
   "comments": {
     "title": "Comments",
@@ -187,7 +245,28 @@
     "name": "name",
     "create": "create",
     "deleteTitle": "Delete folder",
-    "deleteConfirm": "Are you sure you want to delete this folder?"
+    "deleteConfirm": "Are you sure you want to delete this folder?",
+    "moveTitle": "Move to folder",
+    "moveHint": "Choose where to file \"{{title}}\". It keeps its owner; only the folder changes.",
+    "moveLabel": "Folder",
+    "moveSearch": "Search folders",
+    "moveNoFolder": "No folder",
+    "moveConfirm": "Move",
+    "movedTo": "Moved to {{folder}}",
+    "movedOut": "Taken out of its folder",
+    "moveFailed": "The paste couldn't be moved",
+    "deleteConfirmNamed": "Delete \"{{name}}\"? This can't be undone.",
+    "deleteSubfolders_one": "Its subfolder is deleted too.",
+    "deleteSubfolders_other": "Its {{count}} subfolders are deleted too.",
+    "deleteOwnPastes_one": "Warning: your paste in it will be deleted too.",
+    "deleteOwnPastes_other": "Warning: your {{count}} pastes in it will be deleted too.",
+    "deleteOwnerPastes_one": "Warning: the folder owner's paste in it will be deleted too.",
+    "deleteOwnerPastes_other": "Warning: the folder owner's {{count}} pastes in it will be deleted too.",
+    "deleteKeptPastes_one": "One paste by someone else will be taken out of the folder and kept.",
+    "deleteKeptPastes_other": "{{count}} pastes by other people will be taken out of the folder and kept.",
+    "deleteEmpty": "There are no pastes in it.",
+    "deleteCountsUnknown": "Warning: every paste of the folder owner's in it and in its subfolders, private ones included, will be deleted too.",
+    "deleteFailed": "The folder couldn't be deleted"
   },
   "search": {
     "title": "Find the right paste faster",
@@ -224,7 +303,8 @@
     },
     "createPaste": {
       "detectedUrlYouMayWannaUse": "Detected Url. You may wanna use",
-      "punyshort": "punyshort"
+      "punyshort": "punyshort",
+      "saveFailed": "The paste wasn't saved. Please try again."
     },
     "sidebar": {
       "sourceCode": "Source Code"
@@ -978,6 +1058,13 @@
     "adminPastes": {
       "searchByTitleContentOrCreator": "Search by title, content, or creator",
       "clearUserFilter": "Clear User Filter",
+      "signedInUsersOnly": "Signed-in users only",
+      "clearOwnerFilter": "Clear Owner Filter",
+      "storedInS3": "Stored in S3",
+      "clearStorageFilter": "Clear Storage Filter",
+      "changeVisibility": "Change visibility",
+      "visibilityChanged": "Visibility changed to {{visibility}}",
+      "visibilityChangeFailed": "The visibility couldn't be changed",
       "moreFromUser": "More From User",
       "noPastesMatchTheCurrentFilters": "No pastes match the current filters.",
       "by": "by",
@@ -988,7 +1075,19 @@
         "private": "Private",
         "newestFirst": "Newest first",
         "oldestFirst": "Oldest first"
-      }
+      },
+      "moveToFolder": "Move to folder",
+      "inFolder": "In {{folder}}"
+    },
+    "adminFolders": {
+      "searchByName": "Search folders by name",
+      "noFolders": "No folders match."
+    },
+    "adminTags": {
+      "searchByName": "Search tags",
+      "noTags": "No tags match.",
+      "pasteCount_one": "{{count}} paste",
+      "pasteCount_other": "{{count}} pastes"
     },
     "adminUsers": {
       "searchByUsernameEmailOrProvider": "Search by username, email, or provider",
@@ -1008,7 +1107,8 @@
       }
     },
     "loginViaApi": {
-      "loggingIn": "Logging in..."
+      "loggingIn": "Logging in...",
+      "codeExpired": "This sign-in link has expired or was already used. Please sign in again."
     },
     "apiKeysPage": {
       "apiDocs": "api-docs",
@@ -1073,6 +1173,7 @@
       }
     },
     "userHome": {
+      "toolsAndApi": "Tools and API",
       "descriptions": {
         "openTheEditorAndStartaNewPasteRightAway": "Open the editor and start a new paste right away.",
         "findSnippetsTitlesAndContentAcrossYourSavedWork": "Find snippets, titles, and content across your saved work.",
@@ -1602,5 +1703,33 @@
       "server": "Server",
       "deploy": "Deploy"
     }
+  },
+  "time": {
+    "shownIn": "Times are in {{zone}}. Change it in Settings > Account."
+  },
+  "upload": {
+    "modeLabel": "Paste text or upload a file",
+    "modeText": "Text",
+    "modeFile": "File",
+    "titleLabel": "Title",
+    "titlePlaceholder": "Title (defaults to the file name)",
+    "dropHere": "Drop a file here",
+    "chooseFile": "or choose one",
+    "limit": "Up to {{limit}}",
+    "remove": "Remove file",
+    "tooLarge": "This file is {{size}}. The limit is {{limit}}.",
+    "tooLargeShort": "The file is over the size limit",
+    "chooseFirst": "Choose a file first",
+    "submit": "Upload",
+    "progress": "Upload progress",
+    "failed": "The upload didn't go through. Please try again.",
+    "noEncryption": "Uploaded files can't be password protected or encrypted.",
+    "cantReplace": "The file can't be replaced; you can change its details",
+    "download": "Download",
+    "downloadFailed": "Couldn't download the file. Please try again.",
+    "previewAlt": "Preview of {{name}}",
+    "previewFailed": "Couldn't load the preview. You can still download the file.",
+    "noPreview": "No preview for this type of file. Download it to open it.",
+    "badge": "File"
   }
 }

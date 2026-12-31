@@ -15,6 +15,11 @@ import org.javawebstack.http.router.router.annotation.PathPrefix;
 import org.javawebstack.http.router.router.annotation.With;
 import org.javawebstack.http.router.router.annotation.params.Attrib;
 import org.javawebstack.http.router.router.annotation.verbs.Get;
+import org.javawebstack.http.router.router.annotation.verbs.Put;
+import org.javawebstack.http.router.router.annotation.params.Body;
+import de.interaapps.pastefy.exceptions.HTTPException;
+import de.interaapps.pastefy.helper.time.TimeFormat;
+import de.interaapps.pastefy.model.requests.user.UpdateUserSettingsRequest;
 import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.query.Query;
 
@@ -30,6 +35,22 @@ public class UserController extends HttpController {
         return new UserResponse(user);
     }
 
+    /** Saves account settings. For now this is the time zone used to show times; null or "" follows the browser. */
+    @Put("/settings")
+    @With({"auth", "awaiting-access-check", "blocked-check"})
+    public UserResponse updateSettings(@Body UpdateUserSettingsRequest request, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
+        // Settings belong to the person signed in, not to API keys or third-party access tokens
+        if (authKey == null || authKey.type != AuthKey.Type.USER)
+            throw new PermissionsDeniedException();
+        String zone = request.timeZone == null ? null : request.timeZone.trim();
+        if (zone != null && zone.isEmpty()) zone = null;
+        if (zone != null && !TimeFormat.isValidZone(zone))
+            throw new HTTPException(400, "Unknown time zone. Use an IANA name such as America/Los_Angeles.");
+        user.timeZone = zone;
+        user.save();
+        return new UserResponse(user);
+    }
+
     @Get("/overview")
     @With({"auth", "awaiting-access-check", "blocked-check"})
     public UserPastesResponse userPastes(Exchange exchange, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
@@ -37,9 +58,7 @@ public class UserController extends HttpController {
             throw new PermissionsDeniedException();
 
         UserPastesResponse response = new UserPastesResponse();
-        int page = 0;
-        if (exchange.getQueryParameters().has("page"))
-            page = Integer.parseInt(exchange.getQueryParameters().get("page").string()) - 1;
+        int page = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page", 1) - 1;
 
         response.pastes = Repo.get(Paste.class).where("userId", user.getId()).whereNull("folder").order("updated_at", true).limit(10).offset(page * 10).all().stream().map(paste -> PasteResponse.create(paste, exchange, user, false, false)).collect(Collectors.toList());
         response.folder = Repo.get(Folder.class).where("userId", user.getId()).whereNull("parent").order("updated_at", true).all().stream().map(folder -> new FolderResponse(folder, !exchange.getQueryParameters().has("hide_children"))).collect(Collectors.toList());
@@ -86,9 +105,7 @@ public class UserController extends HttpController {
             authKey.checkPermission("sharedpastes:read");
 
         List<PasteResponse> pastes = new ArrayList<>();
-        int page = 0;
-        if (exchange.getQueryParameters().has("page"))
-            page = Integer.parseInt(exchange.getQueryParameters().get("page").string()) - 1;
+        int page = de.interaapps.pastefy.helper.RequestHelper.positiveInt(exchange, "page", 1) - 1;
 
         pastes = Repo.get(SharedPaste.class)
                 .where("targetId", user.getId())

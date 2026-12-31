@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime } from '@/utils/time.ts'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
@@ -30,7 +31,7 @@ const state = computed(() => {
     unixSeconds: Math.floor(date.getTime() / 1000),
     unixMillis: date.getTime(),
     iso: date.toISOString(),
-    local: date.toLocaleString(),
+    local: formatDateTime(date),
     utc: date.toUTCString(),
     error: undefined,
   }

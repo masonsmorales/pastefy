@@ -10,6 +10,7 @@ import de.interaapps.pastefy.model.database.algorithm.PublicPasteEngagement;
 import de.interaapps.pastefy.model.elastic.ElasticPaste;
 import de.interaapps.pastefy.model.elastic.ElasticStars;
 import de.interaapps.pastefy.model.responses.folder.FolderResponse;
+import org.javawebstack.abstractdata.mapper.annotation.MapperOptions;
 import org.javawebstack.orm.Model;
 import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.annotation.*;
@@ -55,6 +56,15 @@ public class User extends Model {
     @Filterable
     @Searchable
     public Type type = Type.USER;
+
+    /** Argon2id hash for local accounts; never serialized into API responses. */
+    @Column(size = 255)
+    @MapperOptions(hidden = true)
+    public String passwordHash;
+
+    /** IANA time zone the user picked for showing times (for example America/Los_Angeles). Null follows the browser. */
+    @Column(size = 64)
+    public String timeZone;
 
     @Column
     public Timestamp createdAt;
@@ -146,7 +156,9 @@ public class User extends Model {
         GITHUB(GitHubOAuth2Provider.class, "github"),
         TWITCH(TwitchOAuth2Provider.class, "twitch"),
         OIDC(CustomOAuth2Provider.class, "oidc"),
-        DISCORD(DiscordOAuth2Provider.class, "discord");
+        DISCORD(DiscordOAuth2Provider.class, "discord"),
+        MICROSOFT(MicrosoftOAuth2Provider.class, "microsoft"),
+        LOCAL(null, "local");
 
         private Class<? extends OAuth2Provider> oauth2Service;
         private String name;
@@ -216,6 +228,9 @@ public class User extends Model {
 
     public void delete() {
         Repo.get(Paste.class).where("userId", id).get().forEach(Paste::delete);
+        // Folder.delete takes other people's pastes (filed here by an admin) out of the folder instead of leaving them
+        // pointing at a folder that no longer exists; it also deletes subfolders
+        Repo.get(Folder.class).where("userId", id).whereNull("parent").all().forEach(Folder::delete);
         Repo.get(Folder.class).where("userId", id).delete();
         Repo.get(AuthKey.class).where("userId", id).delete();
         Repo.get(Notification.class).where("userId", id).delete();

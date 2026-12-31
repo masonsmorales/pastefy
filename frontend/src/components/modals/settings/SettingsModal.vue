@@ -2,17 +2,24 @@
 import Dialog from 'primevue/dialog'
 import Button from 'primevue/button'
 import AppSettings from '@/components/modals/settings/AppSettings.vue'
-import { ref } from 'vue'
+import AccountSettings from '@/components/modals/settings/AccountSettings.vue'
+import { computed } from 'vue'
+import { storeToRefs } from 'pinia'
+import { useAppStore } from '@/stores/app.ts'
+import { useCurrentUserStore } from '@/stores/current-user.ts'
 
 const visible = defineModel<boolean>('visible')
-const tab = ref('app-settings')
+const { settingsTab: tab } = storeToRefs(useAppStore())
+const currentUserStore = useCurrentUserStore()
+// The Account tab is for anyone signed in (time zone); local accounts also change their password there
+const showAccount = computed(() => !!currentUserStore.user?.logged_in)
 </script>
 <template>
   <Dialog
     v-model:visible="visible"
     modal
     :header="$t('settings.title')"
-    class="h-[20rem] w-[46rem] max-w-full overflow-hidden"
+    class="h-[32rem] max-h-[90vh] w-[46rem] max-w-full overflow-hidden"
   >
     <template #container="{ closeCallback }">
       <div class="relative h-full md:grid md:grid-cols-[14rem_1fr]" @click.stop>
@@ -39,10 +46,22 @@ const tab = ref('app-settings')
               size="small"
               @click="tab = 'app-settings'"
             />
+            <Button
+              v-if="showAccount"
+              :text="tab !== 'account'"
+              icon="ti ti-user text-lg"
+              severity="contrast"
+              fluid
+              :label="$t('settings.account')"
+              class="justify-start"
+              size="small"
+              @click="tab = 'account'"
+            />
           </div>
         </div>
         <div class="h-full overflow-auto p-6 pt-16">
-          <AppSettings v-if="tab === 'app-settings'" />
+          <AccountSettings v-if="tab === 'account' && showAccount" />
+          <AppSettings v-else />
         </div>
       </div>
     </template>

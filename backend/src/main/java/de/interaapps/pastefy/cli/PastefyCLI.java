@@ -14,7 +14,8 @@ import picocli.CommandLine;
             SyncToElasticCommand.class,
             SyncToMinioCommand.class,
             TestingCommand.class,
-            MoveSmallFilesToDBCommand.class
+            MoveSmallFilesToDBCommand.class,
+            AdminCommand.class
         }
 )
 public class PastefyCLI implements Runnable {

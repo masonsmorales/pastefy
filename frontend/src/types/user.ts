@@ -8,7 +8,12 @@ export type User = {
   profile_picture: string
   auth_type: string
   auth_types: string[]
+  local_auth_enabled: boolean
+  registration_enabled: boolean
+  password_reset_enabled: boolean
+  email?: string
   type: UserType
+  time_zone?: string | null
 }
 export type PublicUser = {
   id: string
@@ -16,3 +21,5 @@ export type PublicUser = {
   display_name: string
   avatar: string
 }
+
+export type LoginModalMode = 'login' | 'register' | 'forgot' | 'forgot-code' | 'forgot-password'

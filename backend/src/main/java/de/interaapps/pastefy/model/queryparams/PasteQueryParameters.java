@@ -37,7 +37,10 @@ public class PasteQueryParameters extends ListQueryParameters {
         if (user == null || !user.isAdmin()) {
             if (user != null) {
                 orFilters.add(new AbstractObject().set("userId", user.getId()));
-                orFilters.add(new AbstractObject().set("starredBy", user.getId()));
+                // A star doesn't grant access: someone else's paste stops showing once its owner makes it private
+                orFilters.add(new AbstractObject().set("$and", new AbstractArray()
+                        .add(new AbstractObject().set("starredBy", user.getId()))
+                        .add(new AbstractObject().set("visibility", new AbstractObject().set("$ne", "PRIVATE")))));
             }
             orFilters.add(new AbstractObject().set("visibility", "PUBLIC"));
         }

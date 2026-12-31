@@ -13,19 +13,23 @@ public class FolderResponse {
     public String userId;
     public List<FolderResponse> children;
     public List<PasteResponse> pastes;
-    public String created = "0000-00-00 00:00:00";
+    public String created = null;
 
     public FolderResponse(Folder folder, boolean fetchChildren, boolean fetchSubChildren, boolean fetchPastes, boolean showPrivate) {
+        this(folder, fetchChildren, fetchSubChildren, fetchPastes, showPrivate, true);
+    }
+
+    public FolderResponse(Folder folder, boolean fetchChildren, boolean fetchSubChildren, boolean fetchPastes, boolean showPrivate, boolean showUnlisted) {
         if (folder != null) {
             exists = true;
             name = folder.getName();
             id = folder.getKey();
             userId = folder.getUserId();
-            created = folder.createdAt.toString();
+            created = de.interaapps.pastefy.helper.time.TimeFormat.iso(folder.createdAt);
             if (fetchChildren) {
-                children = folder.getFolders().stream().map(child -> new FolderResponse(child, fetchSubChildren, fetchSubChildren, fetchPastes, showPrivate)).collect(Collectors.toList());
+                children = folder.getFolders().stream().map(child -> new FolderResponse(child, fetchSubChildren, fetchSubChildren, fetchPastes, showPrivate, showUnlisted)).collect(Collectors.toList());
                 if (fetchPastes)
-                    pastes = folder.getPastes(showPrivate).stream().map(p -> new PasteResponse(p, null, false, false)).collect(Collectors.toList());
+                    pastes = folder.getPastes(showPrivate, showUnlisted).stream().map(p -> new PasteResponse(p, null, false, false)).collect(Collectors.toList());
             }
         }
     }

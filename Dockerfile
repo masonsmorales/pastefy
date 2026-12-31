@@ -1,4 +1,4 @@
-FROM node:20.13-alpine as frontend
+FROM --platform=$BUILDPLATFORM node:20.13-alpine AS frontend
 
 WORKDIR /
 COPY frontend/package*.json ./app/
@@ -8,7 +8,7 @@ COPY frontend app
 RUN npm run --prefix app build
 
 
-FROM maven:3.9.14-eclipse-temurin-17 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.14-eclipse-temurin-17 AS build
 
 WORKDIR /
 
@@ -22,5 +22,5 @@ FROM eclipse-temurin:17
 COPY --from=build /home/app/target/backend.jar /usr/local/lib/backend.jar
 # COPY .env .env
 
-EXPOSE 1337
+EXPOSE 80
 ENTRYPOINT ["java","-jar","/usr/local/lib/backend.jar", "start"]

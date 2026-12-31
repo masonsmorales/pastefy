@@ -19,7 +19,7 @@ public class CreatePasteRequest {
 
     public List<String> tags = null;
 
-    public Paste.Visibility visibility = Paste.Visibility.UNLISTED;
+    public Paste.Visibility visibility = Paste.Visibility.PUBLIC;
 
     public Paste.Type type = Paste.Type.PASTE;
 

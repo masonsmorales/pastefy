@@ -11,15 +11,22 @@ import org.javawebstack.orm.query.Query;
 
 public class RequestHelper {
 
+    /** A positive whole-number query parameter; anything else is a 400, not a 500. */
+    public static int positiveInt(Exchange exchange, String name, int fallback) {
+        String raw = exchange.query(name);
+        if (raw == null || raw.isBlank()) return fallback;
+        try {
+            int n = Integer.parseInt(raw.trim());
+            if (n < 1) throw new NumberFormatException();
+            return n;
+        } catch (NumberFormatException e) {
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "'" + name + "' must be a whole number of at least 1");
+        }
+    }
+
     public static void pagination(Query<?> query, Exchange exchange) {
-        int page = 0;
-        if (exchange.query("page") != null)
-            page = Integer.parseInt(exchange.query("page")) - 1;
-
-        int limit = 10;
-
-        if (exchange.query("page_limit") != null)
-            limit = exchange.query("page_limit", Integer.class);
+        int page = Math.max(0, positiveInt(exchange, "page", 1) - 1);
+        int limit = positiveInt(exchange, "page_limit", 10);
 
         if (Pastefy.getInstance().getConfig().has("pastefy.paginaton.pagelimit")) {
             int configLimit = Pastefy.getInstance().getConfig().getInt("pastefy.paginaton.pagelimit", 50);

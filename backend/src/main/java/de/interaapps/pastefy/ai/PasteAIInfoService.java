@@ -170,6 +170,7 @@ public class PasteAIInfoService {
         return paste != null
                 && paste.isPublic()
                 && !paste.isEncrypted()
+                && !paste.isFile()
                 && paste.getEngagementScore() >= getEngagementThreshold();
     }
 

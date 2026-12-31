@@ -91,6 +91,10 @@ public class PasteMetaController extends HttpController {
     private String getSeoContent(Paste paste, String title, SeoAuthor author, String aiDescription) {
         String content;
         try {
+            if (paste.isFile()) {
+                de.interaapps.pastefy.model.database.PasteFile file = paste.getFile();
+                content = file == null ? "" : "File: " + file.fileName + " (" + de.interaapps.pastefy.helper.files.FileStorage.human(file.size == null ? 0 : file.size) + ")";
+            } else
             content = paste.getContent(false);
         } catch (RuntimeException exception) {
             LOGGER.log(Level.WARNING, "Unable to load paste content for SEO preview", exception);

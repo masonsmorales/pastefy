@@ -2,13 +2,13 @@
 import Sidebar from '@/components/layout/Sidebar.vue'
 import Button from 'primevue/button'
 import Popover from 'primevue/popover'
-import { computed, defineAsyncComponent, ref, useTemplateRef } from 'vue'
+import { computed, defineAsyncComponent, useTemplateRef } from 'vue'
 import { useConfig } from '@/composables/config.ts'
 import type { PopoverMethods } from 'primevue'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
 import { useRoute } from 'vue-router'
 import { useWindowSize } from '@vueuse/core'
-import LoginModal from '@/components/modals/LoginModal.vue'
+import SignInMenu from '@/components/SignInMenu.vue'
 import { useAppInfoStore } from '@/stores/app-info.ts'
 import GlobalSearch from '@/components/GlobalSearch.vue'
 import UserMenu from '@/components/popovers/UserMenu.vue'
@@ -16,7 +16,6 @@ import ComponentInjection from '@/components/ComponentInjection.vue'
 import { useCurrentPasteStore } from '@/stores/current-paste.ts'
 import SettingsModal from '@/components/modals/settings/SettingsModal.vue'
 import { useAppStore } from '@/stores/app.ts'
-const loginModalVisible = ref(false)
 
 const Logo = defineAsyncComponent(() => import('@/components/Logo.vue'))
 const appStore = useAppStore()
@@ -157,18 +156,7 @@ const handleDrop = async (event: DragEvent) => {
         />
         <Logo v-else />
       </router-link>
-      <Button
-        v-if="!currentUserStore.user && currentUserStore.authTypes?.[0]"
-        @click="currentUserStore.authTypes?.length > 1 ? (loginModalVisible = true) : null"
-        :as="currentUserStore.authTypes?.length === 1 ? 'a' : 'button'"
-        :href="`/api/v2/auth/oauth2/${currentUserStore.authTypes[0]}`"
-        icon="ti ti-login text-xl"
-        severity="contrast"
-        text
-        :loading="currentUserStore.userLoading"
-        v-tooltip="{ value: 'Login', showDelay: 500 }"
-        :aria-label="$t('auth.login')"
-      />
+      <SignInMenu v-if="!currentUserStore.user && currentUserStore.canLogin" icon-only />
       <button
         v-else-if="currentUserStore.user"
         class="mr-1 cursor-pointer"
@@ -199,8 +187,6 @@ const handleDrop = async (event: DragEvent) => {
   </Popover>
 
   <GlobalSearch />
-
-  <LoginModal v-model:visible="loginModalVisible" />
 
   <SettingsModal v-model:visible="appStore.settingsModalShown" />
 </template>

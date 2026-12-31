@@ -6,6 +6,8 @@ import de.interaapps.pastefy.ai.PasteAI;
 import de.interaapps.pastefy.ai.PasteAIInfoService;
 import de.interaapps.pastefy.analytics.AnalyticsService;
 import de.interaapps.pastefy.auth.*;
+import de.interaapps.pastefy.auth.local.LocalAuth;
+import de.interaapps.pastefy.helper.mail.MailService;
 import de.interaapps.pastefy.auth.strategies.oauth2.OAuth2Strategy;
 import de.interaapps.pastefy.auth.strategies.oauth2.providers.*;
 import de.interaapps.pastefy.cli.PastefyCLI;
@@ -27,14 +29,12 @@ import okhttp3.OkHttpClient;
 import org.javawebstack.http.router.HTTPRouter;
 import org.javawebstack.http.router.handler.RequestHandler;
 import org.javawebstack.http.router.transformer.response.SerializedResponseTransformer;
-import org.javawebstack.http.router.undertow.UndertowHTTPSocketServer;
 import org.javawebstack.orm.ORM;
 import org.javawebstack.orm.ORMConfig;
 import org.javawebstack.orm.Repo;
 import org.javawebstack.orm.connection.MySQL;
 import org.javawebstack.orm.connection.SQL;
 import org.javawebstack.orm.connection.SQLite;
-import org.javawebstack.orm.connection.pool.MinMaxScaler;
 import org.javawebstack.orm.connection.pool.SQLPool;
 import org.javawebstack.orm.exception.ORMConfigurationException;
 import org.javawebstack.orm.mapper.AbstractDataTypeMapper;
@@ -44,7 +44,6 @@ import org.javawebstack.webutils.config.Mapping;
 import org.javawebstack.webutils.config.MappingTryout;
 import org.javawebstack.webutils.middleware.CORSPolicy;
 import org.javawebstack.webutils.middleware.MultipartPolicy;
-import org.javawebstack.webutils.middleware.RateLimitMiddleware;
 import picocli.CommandLine;
 import redis.clients.jedis.Jedis;
 import redis.clients.jedis.JedisPool;
@@ -82,6 +81,13 @@ public class Pastefy {
     private boolean loginRequiredForRead = false;
     private boolean loginRequiredForCreate = false;
     private boolean publicPastesEnabled = false;
+    private boolean localAuthEnabled = false;
+    private boolean localRegistrationEnabled = false;
+    private boolean anonymousTagEditing = false;
+    private final LocalAuth localAuth = new LocalAuth();
+    private MailService mailService;
+    private de.interaapps.pastefy.helper.files.FileStorage fileStorage;
+    private de.interaapps.pastefy.auth.SessionPolicy sessionPolicy;
 
     private ElasticsearchClient elasticsearchClient;
     private MinioClient minioClient;
@@ -105,15 +111,18 @@ public class Pastefy {
 
         int cpu = Runtime.getRuntime().availableProcessors();
 
-        UndertowHTTPSocketServer undertowHTTPSocketServer = new UndertowHTTPSocketServer();
-
-        undertowHTTPSocketServer.setMaxThreads(Math.max(config.getInt("http.server.min.threads", 8), config.getInt("http.server.min.maxthreads", cpu * config.getInt("http.server.min.maxthreadscpumultiplier", 4))));
+        // Reads request bodies before they take a worker thread, so stalled uploads can't freeze the server
+        de.interaapps.pastefy.helper.net.BufferedUndertowServer undertowHTTPSocketServer = new de.interaapps.pastefy.helper.net.BufferedUndertowServer();
+        undertowHTTPSocketServer.setBodyLimit(this::maxRequestBodyBytes);
 
         httpRouter = new HTTPRouter(undertowHTTPSocketServer);
 
         initPlugins();
 
         setupConfig();
+
+        // Read after setupConfig() so HTTP_SERVER_MIN_* take effect; the server only uses this when it starts
+        undertowHTTPSocketServer.setMaxThreads(Math.max(config.getInt("http.server.min.threads", 8), config.getInt("http.server.min.maxthreads", cpu * config.getInt("http.server.min.maxthreadscpumultiplier", 4))));
         setupPassport();
         setupModels();
         setupElastic();
@@ -183,6 +192,31 @@ public class Pastefy {
                 .map("OAUTH2_GOOGLE_CLIENT_SECRET", "oauth2.google.secret")
                 .map("OAUTH2_DISCORD_CLIENT_ID", "oauth2.discord.id")
                 .map("OAUTH2_DISCORD_CLIENT_SECRET", "oauth2.discord.secret")
+                .map("OAUTH2_MICROSOFT_CLIENT_ID", "oauth2.microsoft.id")
+                .map("OAUTH2_MICROSOFT_CLIENT_SECRET", "oauth2.microsoft.secret")
+                .map("OAUTH2_MICROSOFT_TENANT", "oauth2.microsoft.tenant")
+
+                .map("PASTEFY_LOCAL_AUTH", "pastefy.localauth")
+                .map("PASTEFY_LOCAL_ADMIN_USERNAME", "pastefy.localauth.admin.username")
+                .map("PASTEFY_LOCAL_ADMIN_PASSWORD", "pastefy.localauth.admin.password")
+                .map("PASTEFY_LOCAL_ADMIN_PASSWORD_FILE", "pastefy.localauth.admin.passwordfile")
+                .map("PASTEFY_LOCAL_REGISTRATION", "pastefy.localauth.registration")
+
+                .map("PASTEFY_SESSION_IDLE_MINUTES", "pastefy.session.idleminutes")
+                .map("PASTEFY_SESSION_MAX_HOURS", "pastefy.session.maxhours")
+                .map("PASTEFY_REMEMBER_ME_DAYS", "pastefy.session.rememberdays")
+
+                .map("PASTEFY_UPLOAD_MAX_SIZE", "pastefy.upload.maxsize")
+                .map("PASTEFY_UPLOAD_DIR", "pastefy.upload.dir")
+                .map("PASTEFY_PASTE_MAX_SIZE", "pastefy.paste.maxsize")
+                .map("PASTEFY_TRUSTED_PROXIES", "pastefy.trustedproxies")
+
+                .map("SMTP_HOST", "smtp.host")
+                .map("SMTP_PORT", "smtp.port")
+                .map("SMTP_USERNAME", "smtp.username")
+                .map("SMTP_PASSWORD", "smtp.password")
+                .map("SMTP_FROM", "smtp.from")
+                .map("SMTP_SECURITY", "smtp.security")
 
                 .map("OAUTH2_OIDC_CLIENT_ID", "oauth2.oidc.id")
                 .map("OAUTH2_OIDC_CLIENT_SECRET", "oauth2.oidc.secret")
@@ -194,10 +228,10 @@ public class Pastefy {
                 .map("PASTEFY_GRANT_ACCESS_REQUIRED", "pastefy.grantaccessrequired")
                 .map("PASTEFY_LOGIN_REQUIRED", "pastefy.loginrequired")
                 .map("PASTEFY_LOGIN_REQUIRED_CREATE", "pastefy.loginrequired.create")
-                .map("PASTEFY_LOGIN_REQUIRED_READ", "pastefy.loginrequired.read")
                 .map("PASTEFY_LIST_PASTES", "pastefy.listpastes")
                 .map("PASTEFY_PUBLIC_STATS", "pastefy.publicstats")
                 .map("PASTEFY_PUBLIC_PASTES", "pastefy.publicpastes")
+                .map("PASTEFY_ANONYMOUS_TAG_EDITING", "pastefy.tags.anonymousediting")
                 .map("PASTEFY_META_TAGS", "pastefy.metatags")
                 .map("PASTEFY_META_TAGS_PREVIEW_LENGTH", "pastefy.metatags.previewlength")
                 .map("PASTEFY_CUSTOM_BODY", "pastefy.custombody")
@@ -272,12 +306,40 @@ public class Pastefy {
 
         getBackendPlugins().forEach(p -> p.customConfigMapping(mapping));
 
-        config.add(new EnvFile(new File(".env")).withVariables(), new MappingTryout(mapping, Config::basicEnvMapping));
+        // .env entries (read line by line; a bad line is logged and skipped) with the real environment on top
+        config.add(new EnvFile(de.interaapps.pastefy.helper.config.DotEnv.load(new File(".env"))), new MappingTryout(mapping, Config::basicEnvMapping));
+        // Log unaccepted values (by variable name) and fall back to each variable's default; see ConfigValidator
+        de.interaapps.pastefy.helper.config.ConfigValidator.validate(config);
 
         loginRequired = config.get("pastefy.loginrequired", "false").toLowerCase(Locale.ROOT).equals("true");
+
+        sessionPolicy = de.interaapps.pastefy.auth.SessionPolicy.from(config);
+
+        java.util.List<String> badProxies = de.interaapps.pastefy.helper.net.ClientAddress.configure(config.get("pastefy.trustedproxies", ""));
+        if (!badProxies.isEmpty())
+            System.err.println("CONFIG ERROR: PASTEFY_TRUSTED_PROXIES has entries that aren't IP addresses or CIDR ranges: " + String.join(", ", badProxies) + ". They are ignored.");
+        if (de.interaapps.pastefy.helper.net.ClientAddress.hasTrustedProxies())
+            System.out.println("CLIENT ADDRESSES: read from X-Forwarded-For on connections from PASTEFY_TRUSTED_PROXIES");
+
+        String uploadMax = config.get("pastefy.upload.maxsize", "10MB");
+        long uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(uploadMax);
+        if (uploadMaxBytes < 0) {
+            System.err.println("PASTEFY_UPLOAD_MAX_SIZE '" + uploadMax + "' can't be read (use for example 10MB, 512KB or a number of bytes). Using 10MB.");
+            uploadMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
+        }
+        fileStorage = new de.interaapps.pastefy.helper.files.FileStorage(config.get("pastefy.upload.dir", "uploads"), uploadMaxBytes);
+        // Largest text paste; 0 means no limit (upstream behavior). Checked again by ConfigValidator.
+        pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(config.get("pastefy.paste.maxsize", "10MB"));
+        if (pasteMaxBytes < 0) pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
         loginRequiredForCreate = loginRequired || config.get("pastefy.loginrequired.create", "false").toLowerCase(Locale.ROOT).equals("true");
-        loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
+        // Reading needs sign-in only when the whole site does (PASTEFY_LOGIN_REQUIRED)
+        loginRequiredForRead = loginRequired;
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
+        localAuthEnabled = config.get("pastefy.localauth", "true").toLowerCase(Locale.ROOT).equals("true");
+        localRegistrationEnabled = localAuthEnabled && config.get("pastefy.localauth.registration", "true").toLowerCase(Locale.ROOT).equals("true");
+        // Off by default: only signed-in users may edit tags on public pastes
+        anonymousTagEditing = config.get("pastefy.tags.anonymousediting", "false").trim().toLowerCase(Locale.ROOT).equals("true");
+        mailService = new MailService(config);
     }
 
     protected void initPlugins() {
@@ -337,7 +399,8 @@ public class Pastefy {
             }
 
 
-            SQLPool sqlPool = new SQLPool(new MinMaxScaler(config.getInt("database.pool.min", 20), config.getInt("database.pool.max", 50)), factory);
+            // Grows with demand but never shrinks: the library's shrinking races with requests taking connections (NPE under bursts)
+            SQLPool sqlPool = new SQLPool(new de.interaapps.pastefy.helper.db.GrowOnlyPoolScaling(config.getInt("database.pool.min", 20), config.getInt("database.pool.max", 50)), factory);
 
 
             /*if (this.isDevMode()) sqlPool.addQueryLogger((query, parameters) -> {
@@ -411,6 +474,8 @@ public class Pastefy {
             oAuth2Strategy.use("interaapps", new InteraAppsOAuth2Provider(getConfig().get("oauth2.interaapps.id"), getConfig().get("oauth2.interaapps.secret")).setScopes("user:read", "contacts.accepted:read"));
         if (!getConfig().get("oauth2.google.id", "NONE").equalsIgnoreCase("NONE"))
             oAuth2Strategy.use("google", new GoogleOAuth2Provider(getConfig().get("oauth2.google.id"), getConfig().get("oauth2.google.secret")));
+        if (!getConfig().get("oauth2.microsoft.id", "NONE").equalsIgnoreCase("NONE"))
+            oAuth2Strategy.use("microsoft", new MicrosoftOAuth2Provider(getConfig().get("oauth2.microsoft.id"), getConfig().get("oauth2.microsoft.secret"), getConfig().get("oauth2.microsoft.tenant", "consumers")));
         if (!getConfig().get("oauth2.discord.id", "NONE").equalsIgnoreCase("NONE"))
             oAuth2Strategy.use("discord", new DiscordOAuth2Provider(getConfig().get("oauth2.discord.id"), getConfig().get("oauth2.discord.secret")));
         if (!getConfig().get("oauth2.github.id", "NONE").equalsIgnoreCase("NONE"))
@@ -439,6 +504,47 @@ public class Pastefy {
         }
 
         httpRouter.beforeInterceptor(new MultipartPolicy(config.get("http.server.tmp", null)));
+
+        // Request bodies are read into memory, so refuse ones larger than any paste or upload could be before reading
+        httpRouter.beforeInterceptor(exchange -> {
+            String length = exchange.header("Content-Length");
+            String type = exchange.header("Content-Type");
+            boolean multipart = type != null && type.toLowerCase(Locale.ROOT).startsWith("multipart/");
+            long overhead = BODY_OVERHEAD_BYTES;
+            long textCap = textBodyCap();
+            long cap = multipart ? maxRequestBodyBytes() : textCap;
+            if (length == null) {
+                String chunked = exchange.header("Transfer-Encoding");
+                // Only the file upload reads its body as a stream with its own limit
+                if (chunked != null && chunked.toLowerCase(Locale.ROOT).contains("chunked") && cap >= 0
+                        && !"/api/v2/paste/file".equals(exchange.getPath())) {
+                    return rejectBody(exchange, 411, "Send a Content-Length header with this request.");
+                }
+                return false;
+            }
+            long n;
+            try {
+                n = Long.parseLong(length.trim());
+            } catch (NumberFormatException e) {
+                return rejectBody(exchange, 400, "Invalid Content-Length");
+            }
+            if (cap >= 0 && n > cap)
+                return rejectBody(exchange, 413, "The request is larger than this server accepts ("
+                        + de.interaapps.pastefy.helper.files.FileStorage.human(cap - overhead) + ").");
+            return false;
+        });
+
+        if (fileStorage.isEnabled()) {
+            try {
+                fileStorage.init();
+                System.out.println("FILE UPLOADS: up to " + de.interaapps.pastefy.helper.files.FileStorage.human(fileStorage.getMaxSize())
+                        + " per file, stored in " + fileStorage.getRoot());
+            } catch (java.io.IOException e) {
+                System.err.println("FILE UPLOADS: can't use the upload directory " + fileStorage.getRoot() + " (" + e.getMessage() + "). Uploads will fail until it is writable.");
+            }
+        } else {
+            System.out.println("FILE UPLOADS: turned off (PASTEFY_UPLOAD_MAX_SIZE=0)");
+        }
         httpRouter.responseTransformer(new SerializedResponseTransformer().ignoreStrings());
 
         oAuth2Strategy.getProviders().forEach((name, authService) -> {
@@ -457,6 +563,9 @@ public class Pastefy {
                 HTTPException httpException = (HTTPException) throwable;
                 exchange.status(httpException.status);
             }
+            // A request body that fails its field rules is the client's mistake, not a server error
+            if (throwable instanceof org.javawebstack.validator.ValidationException)
+                exchange.status(400);
 
             return new ExceptionResponse(throwable);
         });
@@ -468,7 +577,7 @@ public class Pastefy {
         httpRouter.middleware("awaiting-access-check", new AwaitingAccessMiddleware());
 
         httpRouter.middleware("auth-login-required-read", exchange -> {
-            if (loginRequiredForRead && (exchange.attrib("user") == null || !((User) exchange.attrib("user")).roleCheck()))
+            if (!canReadSignedIn(exchange))
                 throw new AuthenticationException();
             return null;
         });
@@ -478,18 +587,47 @@ public class Pastefy {
             return null;
         });
 
-        httpRouter.middleware("public-pastes-endpoint", exchange -> {
-            if (!publicPastesEnabled)
+        httpRouter.middleware("local-auth-enabled", exchange -> {
+            if (!localAuthEnabled)
                 throw new FeatureDisabledException();
             return null;
         });
 
+        httpRouter.middleware("local-registration-enabled", exchange -> {
+            if (!localRegistrationEnabled)
+                throw new FeatureDisabledException();
+            return null;
+        });
+
+        httpRouter.middleware("password-reset-enabled", exchange -> {
+            if (!isPasswordResetEnabled())
+                throw new FeatureDisabledException();
+            return null;
+        });
+
+        if (localAuthEnabled) {
+            System.out.println("ADDED local as auth provider" + (localRegistrationEnabled ? " (registration on)" : "") + (isPasswordResetEnabled() ? " (password reset by email on)" : ""));
+            LocalAuth.ensureDefaultAdmin(
+                    config.get("pastefy.localauth.admin.username", "admin"),
+                    config.get("pastefy.localauth.admin.password", ""),
+                    config.get("pastefy.localauth.admin.passwordfile", LocalAuth.DEFAULT_ADMIN_PASSWORD_FILE));
+        }
+
+        httpRouter.middleware("public-pastes-endpoint", exchange -> {
+            if (!publicPastesEnabled)
+                throw new FeatureDisabledException();
+            // With PASTEFY_LOGIN_REQUIRED, the public lists (Explore, tags, profiles) need sign-in like a paste does
+            if (!canReadSignedIn(exchange))
+                throw new AuthenticationException();
+            return null;
+        });
+
         if (getConfig().has("ratelimiter.millis"))
-            httpRouter.middleware("rate-limiter", new RateLimitMiddleware(getConfig().getInt("ratelimiter.millis", 5000), getConfig().getInt("ratelimiter.limit", 5)).createAutoDeadRateLimitsRemover(1000 * 60 * 10));
+            httpRouter.middleware("rate-limiter", new de.interaapps.pastefy.helper.net.RequestRateLimiter(getConfig().getInt("ratelimiter.millis", 5000), getConfig().getInt("ratelimiter.limit", 5)));
         else
             httpRouter.middleware("rate-limiter", e -> null);
 
-        httpRouter.middleware("image-rate-limiter", new RateLimitMiddleware(5000, 3).createAutoDeadRateLimitsRemover(1000 * 60 * 10));
+        httpRouter.middleware("image-rate-limiter", new de.interaapps.pastefy.helper.net.RequestRateLimiter(5000, 3));
 
         httpRouter.beforeInterceptor(exchange -> {
             exchange.header("Server", "InteraApps-Pastefy");
@@ -504,17 +642,24 @@ public class Pastefy {
                 accessToken = exchange.bearerAuth();
             } else if (exchange.header("Authorization") != null) {
                 if (exchange.header("Authorization").startsWith("Basic ")) {
-                    String authorization = new String(Base64.getDecoder().decode(exchange.header("Authorization").substring(6)));
-                    String[] parts = authorization.split(":");
-                    if (parts.length == 2) {
-                        accessToken = parts[1];
+                    try {
+                        String authorization = new String(Base64.getDecoder().decode(exchange.header("Authorization").substring(6).trim()));
+                        String[] parts = authorization.split(":");
+                        if (parts.length == 2) {
+                            accessToken = parts[1];
+                        }
+                    } catch (IllegalArgumentException e) {
+                        // Not valid Base64: treat the request as signed out instead of failing with a 500
                     }
                 }
             }
 
             if (accessToken != null) {
                 AuthKey authKey = Repo.get(AuthKey.class).where("key", accessToken).first();
-                if (!oAuth2Strategy.getProviders().isEmpty() && authKey != null) {
+                // Browser sessions end after their idle or absolute limit (see SessionPolicy)
+                if (authKey != null && !sessionPolicy.check(authKey))
+                    authKey = null;
+                if ((!oAuth2Strategy.getProviders().isEmpty() || localAuthEnabled) && authKey != null) {
                     User user = Repo.get(User.class).get(authKey.userId);
 
                     if (user != null) {
@@ -612,6 +757,18 @@ public class Pastefy {
                         .whereNotNull("expireAt")
                         .all()
                         .forEach(Paste::delete);
+
+                try {
+                    sessionPolicy.purge();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                try {
+                    de.interaapps.pastefy.model.elastic.ElasticPaste.retryPending();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
+                purgeStaleUploads();
             }
         }, 0, 1000 * 60);
         if (aiEnabled()) {
@@ -622,11 +779,16 @@ public class Pastefy {
     }
 
     public void start() {
+        // Fill the mapper's type cache on one thread before requests arrive (see MapperWarmup)
+        de.interaapps.pastefy.helper.mapper.MapperWarmup.warm();
         httpRouter.start();
         httpRouter.join();
     }
 
     public static void main(String[] args) {
+        // Log lines carry a full timestamp with time zone. Interactive commands and help output are left as they are.
+        if (args.length > 0 && !args[0].equals("admin") && !args[0].startsWith("-"))
+            de.interaapps.pastefy.helper.logging.ZonedLogging.install();
         instance = new Pastefy();
         int exitCode = new CommandLine(new PastefyCLI()).execute(args);
         System.exit(exitCode);
@@ -638,6 +800,74 @@ public class Pastefy {
 
     public OAuth2Strategy getOAuth2Strategy() {
         return oAuth2Strategy;
+    }
+
+    public LocalAuth getLocalAuth() {
+        return localAuth;
+    }
+
+    public boolean isLocalAuthEnabled() {
+        return localAuthEnabled;
+    }
+
+    public boolean isLocalRegistrationEnabled() {
+        return localRegistrationEnabled;
+    }
+
+    private long pasteMaxBytes;
+
+    /** Largest text paste in bytes (PASTEFY_PASTE_MAX_SIZE); 0 means no limit. */
+    public long getPasteMaxBytes() {
+        return pasteMaxBytes;
+    }
+
+    private static final long BODY_OVERHEAD_BYTES = 1024L * 1024;
+
+    /** True when the database is MySQL or MariaDB, whose TIMESTAMP columns end in January 2038. */
+    public boolean usesMySQL() {
+        return "mysql".equalsIgnoreCase(config.get("database.driver", "none"));
+    }
+
+    /** Largest non-multipart body: the paste limit plus room for the JSON around it, or -1 for no limit. */
+    private long textBodyCap() {
+        return pasteMaxBytes > 0 ? pasteMaxBytes + BODY_OVERHEAD_BYTES : -1;
+    }
+
+    /** Largest body of any kind the server accepts, or -1 when the text paste limit is off. */
+    public long maxRequestBodyBytes() {
+        long textCap = textBodyCap();
+        if (textCap < 0) return -1;
+        long uploadCap = fileStorage != null && fileStorage.isEnabled() ? fileStorage.getMaxSize() + BODY_OVERHEAD_BYTES : 0;
+        return Math.max(uploadCap, textCap);
+    }
+
+    /** Throws 413 when a paste's text is over PASTEFY_PASTE_MAX_SIZE. */
+    public void checkPasteSize(String content) {
+        if (pasteMaxBytes <= 0 || content == null) return;
+        if (content.length() > pasteMaxBytes || content.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > pasteMaxBytes)
+            throw new HTTPException(413, "The paste is larger than this server's limit of "
+                    + de.interaapps.pastefy.helper.files.FileStorage.human(pasteMaxBytes) + ".");
+    }
+
+    private static boolean rejectBody(org.javawebstack.http.router.Exchange exchange, int status, String message) {
+        exchange.status(status);
+        exchange.contentType("application/json");
+        exchange.header("Connection", "close");
+        exchange.write(new Gson().toJson(java.util.Map.of("success", false, "error", true, "message", message)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return true;
+    }
+
+    /** Whether signed-out visitors may add, change or remove tags on public pastes (PASTEFY_ANONYMOUS_TAG_EDITING). */
+    public boolean isAnonymousTagEditingEnabled() {
+        return anonymousTagEditing;
+    }
+
+    public boolean isPasswordResetEnabled() {
+        return localAuthEnabled && mailService != null && mailService.isEnabled();
+    }
+
+    public MailService getMailService() {
+        return mailService;
     }
 
     public Config getConfig() {
@@ -652,6 +882,13 @@ public class Pastefy {
         return loginRequiredForCreate;
     }
 
+    /** False when PASTEFY_LOGIN_REQUIRED is on and the request has no signed-in user allowed in. */
+    public boolean canReadSignedIn(org.javawebstack.http.router.Exchange exchange) {
+        if (!loginRequiredForRead) return true;
+        User user = exchange.attrib("user");
+        return user != null && user.roleCheck();
+    }
+
     public boolean isLoginRequiredForRead() {
         return loginRequiredForRead;
     }
@@ -659,6 +896,36 @@ public class Pastefy {
 
     public boolean publicPastesEnabled() {
         return publicPastesEnabled;
+    }
+
+    public de.interaapps.pastefy.helper.files.FileStorage getFileStorage() {
+        return fileStorage;
+    }
+
+    public de.interaapps.pastefy.auth.SessionPolicy getSessionPolicy() {
+        return sessionPolicy;
+    }
+
+    /** Removes partial uploads left behind by interrupted requests. */
+    private void purgeStaleUploads() {
+        java.nio.file.Path tmp = fileStorage.getRoot().resolve("tmp");
+        if (!java.nio.file.Files.isDirectory(tmp)) return;
+        long cutoff = System.currentTimeMillis() - 60L * 60 * 1000;
+        try (java.util.stream.Stream<java.nio.file.Path> files = java.nio.file.Files.list(tmp)) {
+            files.filter(f -> {
+                try {
+                    return java.nio.file.Files.getLastModifiedTime(f).toMillis() < cutoff;
+                } catch (java.io.IOException e) {
+                    return false;
+                }
+            }).forEach(f -> {
+                try {
+                    java.nio.file.Files.deleteIfExists(f);
+                } catch (java.io.IOException ignored) {
+                }
+            });
+        } catch (java.io.IOException ignored) {
+        }
     }
 
     public PasteAI getPasteAI() {

@@ -13,6 +13,7 @@ import { getIconByFileName } from '@/utils/lang-information.ts'
 import CryptoJS from 'crypto-js'
 import { findFromFileName } from '@/utils/lang-replacements.ts'
 import { useConfirm } from 'primevue/useconfirm'
+import { useToast } from 'primevue/usetoast'
 import router from '@/router'
 import { useAppInfoStore } from '@/stores/app-info.ts'
 import ErrorContainer from '@/components/ErrorContainer.vue'
@@ -30,6 +31,8 @@ import PasteAiSummary from '@/components/PasteAiSummary.vue'
 import SeverityScore from '@/components/paste/SeverityScore.vue'
 import PasteComments from '@/components/paste/PasteComments.vue'
 import type { PasteCommentMarker } from '@/types/paste-comment.ts'
+import PasteFileView from '@/components/paste/PasteFileView.vue'
+import { downloadPasteFile } from '@/utils/files.ts'
 const Highlighted = defineAsyncComponent(() => import('@/components/Highlighted.vue'))
 
 const props = defineProps<{
@@ -159,6 +162,8 @@ const deletePaste = () => {
   confirm.require({
     message: t('paste.deleteConfirm'),
     header: t('paste.deleteTitle'),
+    acceptLabel: t('common.delete'),
+    acceptProps: { severity: 'danger' },
     accept: async () => {
       await client.delete(`/api/v2/paste/${props.pasteId}`)
       router.push({ name: 'home-page' })
@@ -166,7 +171,15 @@ const deletePaste = () => {
   })
 }
 
+const isFile = computed(() => paste.value?.type === 'FILE')
+
 const download = () => {
+  if (isFile.value && paste.value) {
+    downloadPasteFile(paste.value).catch(() =>
+      tagsToast.add({ severity: 'error', summary: t('upload.downloadFailed'), life: 4000 }),
+    )
+    return
+  }
   const element = document.createElement('a')
   element.setAttribute(
     'href',
@@ -194,6 +207,42 @@ const permission = computed(() => ({
     (paste.value?.user_id && currentUser.user?.id === paste.value?.user_id),
   isAdmin: currentUser.user?.type === 'ADMIN',
 }))
+
+// Signed-in users can edit tags on public pastes; owners (and admins) on their own pastes too.
+// Signed-out visitors can edit tags on public pastes when the server allows it (PASTEFY_ANONYMOUS_TAG_EDITING).
+const canEditTags = computed(() => {
+  if (props.asEmbed) return false
+  if (!currentUser.user)
+    return !!appInfo.appInfo?.anonymous_tag_editing && paste.value?.visibility === 'PUBLIC'
+  return (
+    paste.value?.visibility === 'PUBLIC' ||
+    currentUser.user.type === 'ADMIN' ||
+    (!!paste.value?.user_id && currentUser.user.id === paste.value?.user_id)
+  )
+})
+const newTag = ref('')
+const savingTags = ref(false)
+const tagsToast = useToast()
+const saveTags = async (tags: string[]) => {
+  if (!paste.value?.id) return
+  savingTags.value = true
+  try {
+    const res = (await client.put(`/api/v2/paste/${paste.value.id}/tags`, { tags })).data
+    paste.value.tags = res.tags
+  } catch {
+    tagsToast.add({ severity: 'error', summary: t('paste.tagsFailed'), life: 4000 })
+  } finally {
+    savingTags.value = false
+  }
+}
+const addTag = async () => {
+  const tag = newTag.value.trim()
+  if (!tag) return
+  const current = paste.value?.tags || []
+  if (!current.includes(tag)) await saveTags([...current, tag])
+  newTag.value = ''
+}
+const removeTag = (tag: string) => saveTags((paste.value?.tags || []).filter((t) => t !== tag))
 
 const newTab = (u: string) => window.open(u)
 
@@ -348,6 +397,7 @@ const averageAiSeverity = computed(() => {
         >
           <ComponentInjection type="paste-actions-first" :value="paste" />
           <Button
+            v-if="!isFile"
             @click="copy"
             severity="contrast"
             text
@@ -388,7 +438,7 @@ const averageAiSeverity = computed(() => {
             severity="contrast"
             text
             rounded
-            v-if="!asEmbed"
+            v-if="!asEmbed && !isFile"
             icon="ti ti-git-fork text-xl"
             v-tooltip="{ value: `${$t('common.fork')} (ctrl+F)`, showDelay: 500 }"
             v-shortkey.click="['ctrl', 'f']"
@@ -419,7 +469,7 @@ const averageAiSeverity = computed(() => {
           />
           <Button
             as="a"
-            v-if="!paste.encrypted"
+            v-if="!paste.encrypted && !isFile"
             :href="`${paste.raw_url}${paste.type === 'MULTI_PASTE' ? `?part=${currentFileName}` : ''}`"
             target="_blank"
             severity="contrast"
@@ -448,7 +498,7 @@ const averageAiSeverity = computed(() => {
             :aria-label="$t('common.download')"
           />
           <Button
-            v-if="paste?.tags?.length"
+            v-if="paste?.tags?.length || canEditTags"
             @click="
               (e) => {
                 fetchTags()
@@ -459,8 +509,11 @@ const averageAiSeverity = computed(() => {
             text
             rounded
             icon="ti ti-label text-xl rotate-[-45deg]"
-            v-tooltip="{ value: 'Tags', showDelay: 500 }"
-            :aria-label="$t('common.tags')"
+            v-tooltip="{
+              value: canEditTags ? $t('paste.editTags') : $t('common.tags'),
+              showDelay: 500,
+            }"
+            :aria-label="canEditTags ? $t('paste.editTags') : $t('common.tags')"
           />
           <Button
             severity="contrast"
@@ -546,7 +599,7 @@ const averageAiSeverity = computed(() => {
             </div>
 
             <div
-              v-if="canPreview"
+              v-if="canPreview && !isFile"
               class="absolute right-1 z-1000 flex gap-1 opacity-0 transition-all group-hover:opacity-100"
               :class="paste.type === 'MULTI_PASTE' ? 'top-[2.57rem]' : 'top-1'"
             >
@@ -568,7 +621,8 @@ const averageAiSeverity = computed(() => {
               />
             </div>
 
-            <template v-if="content">
+            <PasteFileView v-if="isFile" :paste="paste" />
+            <template v-else-if="content">
               <PastePreview
                 v-if="canPreview && showPreview"
                 :contents="content"
@@ -633,10 +687,10 @@ const averageAiSeverity = computed(() => {
   />
 
   <Popover ref="tagsPopover">
-    <div v-if="paste?.tags?.length" class="flex max-w-[20rem] flex-wrap gap-2">
+    <div v-if="paste?.tags?.length || canEditTags" class="flex max-w-[20rem] flex-wrap gap-2">
       <component
         :is="asEmbed ? 'a' : 'router-link'"
-        v-for="tag of paste.tags"
+        v-for="tag of paste?.tags || []"
         :to="{ name: 'tag', params: { tag } }"
         :href="router.resolve({ name: 'tag', params: { tag } }).href"
         :target="asEmbed ? '_blank' : undefined"
@@ -648,7 +702,40 @@ const averageAiSeverity = computed(() => {
           :class="`ti ti-${tagsStore.tagsCache[tag]?.icon}`"
         />
         <span>{{ tagsStore.tagsCache[tag]?.display_name || tag }}</span>
+        <button
+          v-if="canEditTags"
+          type="button"
+          class="ml-0.5 cursor-pointer opacity-60 hover:opacity-100"
+          :disabled="savingTags"
+          :aria-label="$t('paste.removeTag', { tag })"
+          @click.prevent.stop="removeTag(tag)"
+        >
+          <i class="ti ti-x text-xs" />
+        </button>
       </component>
+      <span v-if="canEditTags && !paste?.tags?.length" class="text-sm opacity-60">
+        {{ $t('paste.noTagsYet') }}
+      </span>
+      <form v-if="canEditTags" class="flex w-full gap-1" @submit.prevent="addTag">
+        <InputText
+          v-model="newTag"
+          :placeholder="$t('paste.addTagHint')"
+          :aria-label="$t('paste.addTag')"
+          maxlength="30"
+          size="small"
+          class="w-full"
+          :disabled="savingTags"
+        />
+        <Button
+          type="submit"
+          icon="ti ti-plus"
+          size="small"
+          severity="contrast"
+          text
+          :loading="savingTags"
+          :aria-label="$t('paste.addTag')"
+        />
+      </form>
       <ComponentInjection type="paste-tags-popover-inner-after" :value="paste" />
     </div>
   </Popover>

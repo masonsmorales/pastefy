@@ -7,6 +7,7 @@ import { computed } from 'vue'
 import ComponentInjection from '@/components/ComponentInjection.vue'
 import { eventBus } from '@/main.ts'
 import ShowSearchButton from '@/components/ShowSearchButton.vue'
+import HomeToolsSection from '@/components/home/HomeToolsSection.vue'
 import { useCurrentUserStore } from '@/stores/current-user.ts'
 import { useAppStore } from '@/stores/app.ts'
 import { useConfig } from '@/composables/config.ts'
@@ -38,21 +39,25 @@ const quickActions = computed(() => [
     icon: 'tool',
     to: { name: 'tool-home' as const },
   },
-  currentUserStore.user?.type === 'ADMIN'
-    ? {
-        key: 'admin-home',
-        title: t('admin.title'),
-        get description() { return t('views.userHome.descriptions.jumpIntoModerationUsersAndRecentPlatformActivity') },
-        icon: 'shield',
-        to: { name: 'admin-home' as const },
-      }
-    : {
-        key: 'explore',
-        title: t('nav.explore'),
-        get description() { return t('views.userHome.descriptions.browsePublicPastesAndDiscoverWhatOthersAreSharing') },
-        icon: 'world',
-        to: { name: 'explore' as const },
-      },
+  {
+    key: 'explore',
+    title: t('nav.explore'),
+    get description() { return t('views.userHome.descriptions.browsePublicPastesAndDiscoverWhatOthersAreSharing') },
+    icon: 'world',
+    to: { name: 'explore' as const },
+  },
+  // Admins get the admin card in addition to Explore, not in place of it
+  ...(currentUserStore.user?.type === 'ADMIN'
+    ? [
+        {
+          key: 'admin-home',
+          title: t('admin.title'),
+          get description() { return t('views.userHome.descriptions.jumpIntoModerationUsersAndRecentPlatformActivity') },
+          icon: 'shield',
+          to: { name: 'admin-home' as const },
+        },
+      ]
+    : []),
 ])
 
 const handleQuickAction = async (action: (typeof quickActions.value)[number]) => {
@@ -89,7 +94,10 @@ useTitle(`Home | Pastefy`)
         <h2 class="text-2xl font-bold">{{ $t('admin.quickActions') }}</h2>
       </div>
 
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+      <div
+        class="grid gap-3 md:grid-cols-2"
+        :class="quickActions.length > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'"
+      >
         <button
           v-for="action of quickActions"
           :key="action.key"
@@ -112,6 +120,12 @@ useTitle(`Home | Pastefy`)
           </div>
         </button>
       </div>
+    </section>
+
+    <!-- The same tools tiles as the signed-out home, plus the API docs link -->
+    <section class="space-y-4">
+      <h2 class="text-2xl font-bold">{{ $t('views.userHome.toolsAndApi') }}</h2>
+      <HomeToolsSection api-docs />
     </section>
 
     <div class="space-y-4">

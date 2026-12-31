@@ -23,7 +23,8 @@ public class RawController extends HttpController {
 
     @Get("/{id}/raw")
     @With("auth-login-required-read")
-    public String getPasteRaw(Exchange exchange, @Path("id") String id, @Attrib("user") User user) {
+    public String getPasteRaw(Exchange exchange, @Path("id") String id, @Attrib("user") User signedIn, @Attrib("authkey") de.interaapps.pastefy.model.database.AuthKey authKey) {
+        User user = de.interaapps.pastefy.model.database.AuthKey.pasteReader(signedIn, authKey);
         Paste paste = Repo.get(Paste.class).where("key", id).first();
         exchange.contentType("text/plain; charset=utf-8");
         if (paste == null) {
@@ -44,13 +45,23 @@ public class RawController extends HttpController {
             Pastefy.getInstance().getAnalyticsService().track(exchange, paste, user, de.interaapps.pastefy.analytics.AnalyticsService.VisitType.RAW);
         }
 
+        if (paste.isFile()) {
+            // Uploaded files are always sent as a download from the raw URL
+            PasteFileController.sendFile(exchange, paste, false);
+            return "";
+        }
+
         if (exchange.query("part") != null && paste.getType() == Paste.Type.MULTI_PASTE) {
             AbstractObject part = paste.getMultiPasteParts()
                     .stream()
                     .map(AbstractElement::object)
                     .filter(p -> exchange.query("part").equals(p.string("name")))
                     .findFirst()
-                    .get();
+                    .orElse(null);
+            if (part == null) {
+                exchange.status(404);
+                return "404 - Part not found";
+            }
             if (part.has("contents")) {
                 return part.get("contents").string();
             }

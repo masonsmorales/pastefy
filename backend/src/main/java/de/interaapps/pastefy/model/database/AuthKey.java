@@ -34,6 +34,18 @@ public class AuthKey extends Model {
     @Column
     private AbstractArray scopes;
 
+    /** Browser sessions only: true when "Remember me" was ticked at sign-in. */
+    @Column
+    public Boolean remember;
+
+    /** Browser sessions only: the session ends at this time even if it is in use. */
+    @Column
+    public Timestamp expiresAt;
+
+    /** Browser sessions only: last request made with this key, updated at most once a minute. */
+    @Column
+    public Timestamp lastUsedAt;
+
     @Column
     public Timestamp createdAt;
 
@@ -46,6 +58,14 @@ public class AuthKey extends Model {
 
     public String getKey() {
         return key;
+    }
+
+    /**
+     * The user a paste read counts as: a key without pastes:read reads like a signed-out visitor, so it can't
+     * open its owner's private pastes.
+     */
+    public static User pasteReader(User user, AuthKey key) {
+        return key != null && !key.hasPermission("pastes:read") ? null : user;
     }
 
     public boolean hasPermission(String permission) {

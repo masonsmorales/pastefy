@@ -46,6 +46,8 @@ public class SeoRenderer {
 
     public String render(Exchange exchange, Supplier<SeoPage> pageSupplier) {
         if (!isEnabled() || html == null) return null;
+        // With PASTEFY_LOGIN_REQUIRED, link previews would show signed-out visitors what they can't open
+        if (!Pastefy.getInstance().canReadSignedIn(exchange)) return null;
 
         SeoPage page = pageSupplier.get();
         if (page == null) return null;

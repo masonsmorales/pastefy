@@ -11,12 +11,14 @@ export const useAppStore = defineStore('app-store', () => {
   })
 
   const settingsModalShown = ref(false)
+  const settingsTab = ref<'app-settings' | 'account'>('app-settings')
 
   return {
     searchShown,
     searchShownEndpoints,
     codeMirrorAvailable,
     settingsModalShown,
+    settingsTab,
     createPasteFullscreenRequested,
   }
 })

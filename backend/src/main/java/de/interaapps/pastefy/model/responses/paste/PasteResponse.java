@@ -26,7 +26,8 @@ public class PasteResponse {
     @SerializedName("raw_url")
     public String rawURL;
     public Paste.Type type;
-    public String createdAt = "0000-00-00 00:00:00";
+    /** ISO-8601 instant in UTC, for example 2026-12-29T02:13:00Z. */
+    public String createdAt = null;
     public String expireAt = null;
     public List<String> tags;
 
@@ -36,6 +37,34 @@ public class PasteResponse {
 
     public PasteAiInfoResponse aiInfo;
 
+    /** Set for pastes of type FILE. */
+    public FileInfo file;
+
+    public static class FileInfo {
+        public String name;
+        public long size;
+        public String contentType;
+        /** True for raster images (PNG, JPEG, GIF, WebP, checked by content) that the paste page may preview. */
+        public boolean previewable;
+        public String sha256;
+        @SerializedName("download_url")
+        public String downloadURL;
+    }
+
+    /**
+     * The key of the paste this one was forked from, when the viewer may know it: a fork of an Unlisted or
+     * Private paste would otherwise hand anyone the original's link. Its owner and admins still see it.
+     */
+    private static String visibleOriginal(String originalKey, User viewer) {
+        if (originalKey == null) return null;
+        Paste original = Repo.get(Paste.class).where("key", originalKey).first();
+        if (original == null) return null;
+        if (original.isPublic()) return originalKey;
+        if (viewer != null && (viewer.isAdmin() || java.util.Objects.equals(viewer.getId(), original.getUserId())))
+            return originalKey;
+        return null;
+    }
+
     public PasteResponse(ElasticPaste paste) {
         if (paste == null) {
             return;
@@ -44,14 +73,12 @@ public class PasteResponse {
         rawURL = Pastefy.getInstance().getConfig().get("server.name", "http://localhost") + "/" + id + "/raw";
         title = paste.title;
         content = paste.content;
-        createdAt = paste.createdAt.toString();
-
-        if (paste.expireAt != null)
-            expireAt = paste.expireAt.toString();
+        createdAt = de.interaapps.pastefy.helper.time.TimeFormat.iso(paste.createdAt);
+        expireAt = de.interaapps.pastefy.helper.time.TimeFormat.iso(paste.expireAt);
 
         encrypted = paste.encrypted;
         userId = paste.userId;
-        forkedFrom = paste.forkedFrom;
+        forkedFrom = visibleOriginal(paste.forkedFrom, null);
         visibility = paste.visibility;
         if (paste.folder != null)
             folder = paste.folder;
@@ -71,14 +98,12 @@ public class PasteResponse {
         rawURL = Pastefy.getInstance().getConfig().get("server.name", "http://localhost") + "/" + id + "/raw";
         title = paste.getTitle();
         content = paste.getContent();
-        createdAt = paste.createdAt.toString();
-
-        if (paste.expireAt != null)
-            expireAt = paste.expireAt.toString();
+        createdAt = de.interaapps.pastefy.helper.time.TimeFormat.iso(paste.createdAt);
+        expireAt = de.interaapps.pastefy.helper.time.TimeFormat.iso(paste.expireAt);
 
         encrypted = paste.isEncrypted();
         userId = paste.getUserId();
-        forkedFrom = paste.getForkedFrom();
+        forkedFrom = visibleOriginal(paste.getForkedFrom(), currentUser);
         visibility = paste.getVisibility();
         if (paste.getFolderId() != null)
             folder = paste.getFolderId();
@@ -86,6 +111,19 @@ public class PasteResponse {
         exists = true;
 
         tags = paste.getTags();
+
+        if (paste.isFile()) {
+            de.interaapps.pastefy.model.database.PasteFile pasteFile = paste.getFile();
+            if (pasteFile != null) {
+                file = new FileInfo();
+                file.name = pasteFile.fileName;
+                file.size = pasteFile.size == null ? 0 : pasteFile.size;
+                file.contentType = pasteFile.detectedType != null ? pasteFile.detectedType : pasteFile.contentType;
+                file.previewable = pasteFile.detectedType != null;
+                file.sha256 = pasteFile.sha256;
+                file.downloadURL = Pastefy.getInstance().getConfig().get("server.name", "http://localhost") + "/api/v2/paste/" + id + "/file";
+            }
+        }
 
         if (fetchUser && paste.getUserId() != null) {
             User pasteUser = paste.getUser();
@@ -100,7 +138,7 @@ public class PasteResponse {
     }
 
     public PasteResponse shortenContent() {
-        if (content.length() > 303)
+        if (content != null && content.length() > 303)
             content = content.substring(0, 300) + "...";
         return this;
     }

@@ -9,6 +9,11 @@ export type Config = {
   login_required_for_create?: boolean
   encryption_is_default?: boolean
   public_pastes_enabled?: boolean
+  /** Largest upload in bytes; 0 when uploads are turned off. */
+  file_upload_max_size?: number
+  /** How long "Remember me" keeps someone signed in. */
+  remember_me_days?: number
+  anonymous_tag_editing?: boolean
   custom_name?: string
   ai_enabled: boolean
   analytics_enabled: boolean

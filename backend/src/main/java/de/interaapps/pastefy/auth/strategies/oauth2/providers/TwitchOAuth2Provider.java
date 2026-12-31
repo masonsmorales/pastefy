@@ -67,7 +67,7 @@ public class TwitchOAuth2Provider implements OAuth2Provider {
 
     public String redirect(String callbackUrl) {
         try {
-            return "https://id.twitch.tv/oauth2/authorize?client_id=" + clientId + "&response_type=code&scope=" + URLEncoder.encode(String.join(" ", scopes), "UTF-8") + "&redirect_uri=" + URLEncoder.encode(callbackUrl, "UTF-8") + "&force_verify=" + forceVerify + "&state=" + state;
+            return "https://id.twitch.tv/oauth2/authorize?client_id=" + clientId + "&response_type=code&scope=" + URLEncoder.encode(String.join(" ", scopes), "UTF-8") + "&redirect_uri=" + URLEncoder.encode(callbackUrl, "UTF-8") + "&force_verify=" + forceVerify + (state == null ? "" : "&state=" + state);
         } catch (UnsupportedEncodingException e) {
             e.printStackTrace();
         }

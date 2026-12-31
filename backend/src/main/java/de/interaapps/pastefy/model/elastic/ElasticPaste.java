@@ -68,42 +68,83 @@ public class ElasticPaste {
         return elasticPaste;
     }
 
-    public static void store(Paste paste) {
-        if (Pastefy.getInstance().isElasticsearchEnabled()) {
-            try {
-                Pastefy.getInstance()
-                        .getElasticsearchClient()
-                        .index(i -> i
-                                .index("pastefy_pastes")
-                                .id(String.valueOf(paste.getId()))
-                                .document(ElasticPaste.fromPaste(paste))
-                        );
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-            paste.setIndexedInElastic(true);
-            Map<String, Object> update = new HashMap<>();
-            update.put("indexed_in_elastic", paste.isIndexedInElastic());
-            Repo.get(Paste.class)
-                    .where("id", paste.getId())
-                    .update(update);
-            System.out.println("Storing to elastic done "+ paste.getId());
+    /**
+     * Indexes the paste. Only a successful index marks it as indexed, and only while it's still the version that was
+     * indexed, so a failed or out-of-date index leaves it for {@link #retryPending()}. Returns whether it worked.
+     */
+    public static boolean store(Paste paste) {
+        if (!Pastefy.getInstance().isElasticsearchEnabled()) return false;
+        Integer version = paste.getVersion();
+        try {
+            Pastefy.getInstance()
+                    .getElasticsearchClient()
+                    .index(i -> i
+                            .index("pastefy_pastes")
+                            .id(String.valueOf(paste.getId()))
+                            .document(ElasticPaste.fromPaste(paste))
+                    );
+        } catch (Exception e) {
+            System.err.println("ELASTIC: indexing paste " + paste.getId() + " failed, will retry: " + e.getMessage());
+            return false;
         }
+        paste.setIndexedInElastic(true);
+        Map<String, Object> update = new HashMap<>();
+        update.put("indexed_in_elastic", true);
+        var query = Repo.get(Paste.class).where("id", paste.getId());
+        if (version != null) query = query.where("version", version);
+        query.update(update);
+        return true;
     }
 
     public static void delete(Paste paste) {
-        if (Pastefy.getInstance().isElasticsearchEnabled()) {
-            try {
-                Pastefy.getInstance()
-                        .getElasticsearchClient()
-                        .delete(d -> d
-                            .index("pastefy_pastes")
-                            .id(String.valueOf(paste.getId()))
-                        );
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+        delete(paste.getId());
+    }
+
+    /** Removes a paste from the index; a failure is kept and retried, since the paste row is gone. */
+    public static boolean delete(int pasteId) {
+        if (!Pastefy.getInstance().isElasticsearchEnabled()) return false;
+        if (removeFromIndex(pasteId)) return true;
+        de.interaapps.pastefy.model.database.ElasticPendingDelete pending = new de.interaapps.pastefy.model.database.ElasticPendingDelete();
+        pending.pasteId = pasteId;
+        pending.save();
+        return false;
+    }
+
+    private static boolean removeFromIndex(int pasteId) {
+        try {
+            Pastefy.getInstance()
+                    .getElasticsearchClient()
+                    .delete(d -> d
+                        .index("pastefy_pastes")
+                        .id(String.valueOf(pasteId))
+                    );
+            return true;
+        } catch (co.elastic.clients.elasticsearch._types.ElasticsearchException e) {
+            // Not in the index is what a delete wants
+            if (e.status() == 404) return true;
+            System.err.println("ELASTIC: removing paste " + pasteId + " failed, will retry: " + e.getMessage());
+            return false;
+        } catch (Exception e) {
+            System.err.println("ELASTIC: removing paste " + pasteId + " failed, will retry: " + e.getMessage());
+            return false;
         }
+    }
+
+    /**
+     * Retries failed deletes, then reindexes pastes that changed but aren't marked indexed (a failed index, or one
+     * still waiting). Pastes changed in the last minute are left to their own index call.
+     */
+    public static void retryPending() {
+        if (!Pastefy.getInstance().isElasticsearchEnabled()) return;
+        Repo.get(de.interaapps.pastefy.model.database.ElasticPendingDelete.class).query().limit(500).all().forEach(pending -> {
+            if (removeFromIndex(pending.pasteId)) pending.delete();
+        });
+        Repo.get(Paste.class).query()
+                .where("indexedInElastic", false)
+                .where("updatedAt", "<", java.sql.Timestamp.from(java.time.Instant.now().minusSeconds(60)))
+                .limit(200)
+                .all()
+                .forEach(ElasticPaste::store);
     }
 
     public static void updateEngagement(Paste paste) {

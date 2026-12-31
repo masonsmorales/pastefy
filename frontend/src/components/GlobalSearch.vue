@@ -288,6 +288,9 @@ const openFullPageSearch = async () => {
             :paste="paste"
             :selected="currentIndex === index"
             @click="appStore.searchShown = false"
+            @deleted="
+              (id) => (pastes = pastes!.filter((p) => typeof p === 'string' || p.id !== id))
+            "
             preview-max-height="max-h-[3rem]"
           />
           <div
