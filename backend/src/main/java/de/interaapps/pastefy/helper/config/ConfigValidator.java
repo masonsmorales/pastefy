@@ -135,7 +135,6 @@ public final class ConfigValidator {
 
             bool("PASTEFY_LOGIN_REQUIRED", "pastefy.loginrequired", "false"),
             bool("PASTEFY_LOGIN_REQUIRED_CREATE", "pastefy.loginrequired.create", "false"),
-            bool("PASTEFY_LOGIN_REQUIRED_READ", "pastefy.loginrequired.read", "false"),
             bool("PASTEFY_GRANT_ACCESS_REQUIRED", "pastefy.grantaccessrequired", "false"),
             bool("PASTEFY_LIST_PASTES", "pastefy.listpastes", "false"),
             bool("PASTEFY_PUBLIC_STATS", "pastefy.publicstats", "false"),

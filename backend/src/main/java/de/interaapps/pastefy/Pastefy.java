@@ -228,7 +228,6 @@ public class Pastefy {
                 .map("PASTEFY_GRANT_ACCESS_REQUIRED", "pastefy.grantaccessrequired")
                 .map("PASTEFY_LOGIN_REQUIRED", "pastefy.loginrequired")
                 .map("PASTEFY_LOGIN_REQUIRED_CREATE", "pastefy.loginrequired.create")
-                .map("PASTEFY_LOGIN_REQUIRED_READ", "pastefy.loginrequired.read")
                 .map("PASTEFY_LIST_PASTES", "pastefy.listpastes")
                 .map("PASTEFY_PUBLIC_STATS", "pastefy.publicstats")
                 .map("PASTEFY_PUBLIC_PASTES", "pastefy.publicpastes")
@@ -333,7 +332,8 @@ public class Pastefy {
         pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.parseSize(config.get("pastefy.paste.maxsize", "10MB"));
         if (pasteMaxBytes < 0) pasteMaxBytes = de.interaapps.pastefy.helper.files.FileStorage.DEFAULT_MAX_SIZE;
         loginRequiredForCreate = loginRequired || config.get("pastefy.loginrequired.create", "false").toLowerCase(Locale.ROOT).equals("true");
-        loginRequiredForRead = loginRequired || config.get("pastefy.loginrequired.read", "false").toLowerCase(Locale.ROOT).equals("true");
+        // Reading needs sign-in only when the whole site does (PASTEFY_LOGIN_REQUIRED)
+        loginRequiredForRead = loginRequired;
         publicPastesEnabled = config.get("pastefy.publicpastes", "true").toLowerCase(Locale.ROOT).equals("true");
         localAuthEnabled = config.get("pastefy.localauth", "true").toLowerCase(Locale.ROOT).equals("true");
         localRegistrationEnabled = localAuthEnabled && config.get("pastefy.localauth.registration", "true").toLowerCase(Locale.ROOT).equals("true");

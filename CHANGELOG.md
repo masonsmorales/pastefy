@@ -81,6 +81,9 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - Dependency: `org.eclipse.angus:angus-mail` 2.0.3 (Jakarta Mail) for SMTP.
 - README setup guides for Google, Microsoft, the admin account, registration, SMTP, file uploads, time zones and sessions. `.env.example` and `docker-compose.yml` list the new settings, and `docker-compose.yml` mounts a volume for uploads.
 
+### Removed
+- `PASTEFY_LOGIN_REQUIRED_READ`. Setting it no longer does anything. `PASTEFY_LOGIN_REQUIRED` still requires sign-in to open pastes.
+
 ### Fixed
 - `HTTP_SERVER_MIN_THREADS`, `HTTP_SERVER_MIN_MAXTHREADS` and `HTTP_SERVER_MIN_MAXTHREADS_CPU_MULTIPLIER` had no effect: they were read before settings loaded, and the pool they sized wasn't the one requests ran on (requests used Undertow's own 8 threads per CPU). They now set how many threads handle requests, by default 4 per CPU with at least 8.
 - The README's custom OIDC example used `OAUTH2_CUSTOM_*` names, which Pastefy never read. It now uses the `OAUTH2_OIDC_*` names the code reads.
