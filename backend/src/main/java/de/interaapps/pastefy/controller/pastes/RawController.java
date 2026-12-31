@@ -23,7 +23,8 @@ public class RawController extends HttpController {
 
     @Get("/{id}/raw")
     @With("auth-login-required-read")
-    public String getPasteRaw(Exchange exchange, @Path("id") String id, @Attrib("user") User user) {
+    public String getPasteRaw(Exchange exchange, @Path("id") String id, @Attrib("user") User signedIn, @Attrib("authkey") de.interaapps.pastefy.model.database.AuthKey authKey) {
+        User user = de.interaapps.pastefy.model.database.AuthKey.pasteReader(signedIn, authKey);
         Paste paste = Repo.get(Paste.class).where("key", id).first();
         exchange.contentType("text/plain; charset=utf-8");
         if (paste == null) {

@@ -60,6 +60,14 @@ public class AuthKey extends Model {
         return key;
     }
 
+    /**
+     * The user a paste read counts as: a key without pastes:read reads like a signed-out visitor, so it can't
+     * open its owner's private pastes.
+     */
+    public static User pasteReader(User user, AuthKey key) {
+        return key != null && !key.hasPermission("pastes:read") ? null : user;
+    }
+
     public boolean hasPermission(String permission) {
         if (permission.equals(""))
             return true;

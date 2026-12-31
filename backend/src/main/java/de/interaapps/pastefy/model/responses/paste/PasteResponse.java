@@ -51,6 +51,20 @@ public class PasteResponse {
         public String downloadURL;
     }
 
+    /**
+     * The key of the paste this one was forked from, when the viewer may know it: a fork of an Unlisted or
+     * Private paste would otherwise hand anyone the original's link. Its owner and admins still see it.
+     */
+    private static String visibleOriginal(String originalKey, User viewer) {
+        if (originalKey == null) return null;
+        Paste original = Repo.get(Paste.class).where("key", originalKey).first();
+        if (original == null) return null;
+        if (original.isPublic()) return originalKey;
+        if (viewer != null && (viewer.isAdmin() || java.util.Objects.equals(viewer.getId(), original.getUserId())))
+            return originalKey;
+        return null;
+    }
+
     public PasteResponse(ElasticPaste paste) {
         if (paste == null) {
             return;
@@ -64,7 +78,7 @@ public class PasteResponse {
 
         encrypted = paste.encrypted;
         userId = paste.userId;
-        forkedFrom = paste.forkedFrom;
+        forkedFrom = visibleOriginal(paste.forkedFrom, null);
         visibility = paste.visibility;
         if (paste.folder != null)
             folder = paste.folder;
@@ -89,7 +103,7 @@ public class PasteResponse {
 
         encrypted = paste.isEncrypted();
         userId = paste.getUserId();
-        forkedFrom = paste.getForkedFrom();
+        forkedFrom = visibleOriginal(paste.getForkedFrom(), currentUser);
         visibility = paste.getVisibility();
         if (paste.getFolderId() != null)
             folder = paste.getFolderId();

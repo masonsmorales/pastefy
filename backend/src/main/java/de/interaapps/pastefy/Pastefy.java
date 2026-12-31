@@ -29,7 +29,6 @@ import okhttp3.OkHttpClient;
 import org.javawebstack.http.router.HTTPRouter;
 import org.javawebstack.http.router.handler.RequestHandler;
 import org.javawebstack.http.router.transformer.response.SerializedResponseTransformer;
-import org.javawebstack.http.router.undertow.UndertowHTTPSocketServer;
 import org.javawebstack.orm.ORM;
 import org.javawebstack.orm.ORMConfig;
 import org.javawebstack.orm.Repo;
@@ -112,7 +111,9 @@ public class Pastefy {
 
         int cpu = Runtime.getRuntime().availableProcessors();
 
-        UndertowHTTPSocketServer undertowHTTPSocketServer = new UndertowHTTPSocketServer();
+        // Reads request bodies before they take a worker thread, so stalled uploads can't freeze the server
+        de.interaapps.pastefy.helper.net.BufferedUndertowServer undertowHTTPSocketServer = new de.interaapps.pastefy.helper.net.BufferedUndertowServer();
+        undertowHTTPSocketServer.setBodyLimit(this::maxRequestBodyBytes);
 
         httpRouter = new HTTPRouter(undertowHTTPSocketServer);
 
@@ -509,10 +510,9 @@ public class Pastefy {
             String length = exchange.header("Content-Length");
             String type = exchange.header("Content-Type");
             boolean multipart = type != null && type.toLowerCase(Locale.ROOT).startsWith("multipart/");
-            long overhead = 1024L * 1024;
-            long uploadCap = fileStorage.isEnabled() ? fileStorage.getMaxSize() + overhead : 0;
-            long textCap = pasteMaxBytes > 0 ? pasteMaxBytes + overhead : -1;
-            long cap = multipart ? Math.max(uploadCap, textCap) : textCap;
+            long overhead = BODY_OVERHEAD_BYTES;
+            long textCap = textBodyCap();
+            long cap = multipart ? maxRequestBodyBytes() : textCap;
             if (length == null) {
                 String chunked = exchange.header("Transfer-Encoding");
                 // Only the file upload reads its body as a stream with its own limit
@@ -811,6 +811,26 @@ public class Pastefy {
     /** Largest text paste in bytes (PASTEFY_PASTE_MAX_SIZE); 0 means no limit. */
     public long getPasteMaxBytes() {
         return pasteMaxBytes;
+    }
+
+    private static final long BODY_OVERHEAD_BYTES = 1024L * 1024;
+
+    /** True when the database is MySQL or MariaDB, whose TIMESTAMP columns end in January 2038. */
+    public boolean usesMySQL() {
+        return "mysql".equalsIgnoreCase(config.get("database.driver", "none"));
+    }
+
+    /** Largest non-multipart body: the paste limit plus room for the JSON around it, or -1 for no limit. */
+    private long textBodyCap() {
+        return pasteMaxBytes > 0 ? pasteMaxBytes + BODY_OVERHEAD_BYTES : -1;
+    }
+
+    /** Largest body of any kind the server accepts, or -1 when the text paste limit is off. */
+    public long maxRequestBodyBytes() {
+        long textCap = textBodyCap();
+        if (textCap < 0) return -1;
+        long uploadCap = fileStorage != null && fileStorage.isEnabled() ? fileStorage.getMaxSize() + BODY_OVERHEAD_BYTES : 0;
+        return Math.max(uploadCap, textCap);
     }
 
     /** Throws 413 when a paste's text is over PASTEFY_PASTE_MAX_SIZE. */

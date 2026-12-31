@@ -290,7 +290,17 @@ public class Paste extends Model {
         java.time.Instant instant = de.interaapps.pastefy.helper.time.TimeFormat.parse(timeString);
         if (instant == null)
             throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Invalid expiry time. Use ISO-8601, for example 2026-12-30T02:00:00Z");
+        // MySQL and MariaDB TIMESTAMP columns end in January 2038; a later expiry fails or is stored as already expired
+        if (instant.isAfter(MAX_TIMESTAMP) && de.interaapps.pastefy.Pastefy.getInstance().usesMySQL())
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "The expiry can't be later than January 18, 2038 on this server's database");
         this.expireAt = Timestamp.from(instant);
+    }
+
+    /** Last moment a MySQL or MariaDB TIMESTAMP column can hold. */
+    public static final java.time.Instant MAX_TIMESTAMP = java.time.Instant.parse("2038-01-19T03:14:07Z");
+
+    public void clearExpireAt() {
+        this.expireAt = null;
     }
 
     /** Size and SHA-256 of an uploaded file, for pastes of type FILE. */

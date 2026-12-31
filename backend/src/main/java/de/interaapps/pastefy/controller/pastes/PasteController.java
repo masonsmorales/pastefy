@@ -196,7 +196,10 @@ public class PasteController extends HttpController {
                 paste.setVisibility(request.visibility);
             }
 
-            if (request.expireAt != null && request.expireAt.length() >= 16) {
+            if (request.expireAt != null && request.expireAt.isBlank()) {
+                // "" removes the expiry
+                paste.clearExpireAt();
+            } else if (request.expireAt != null && request.expireAt.length() >= 16) {
                 paste.setExpireAt(request.expireAt);
             }
 
@@ -225,7 +228,8 @@ public class PasteController extends HttpController {
 
     @Get("/{id}")
     @With({"auth-login-required-read", "awaiting-access-check", "blocked-check"})
-    public PasteResponse getPaste(Exchange exchange, @Path("id") String id, @Attrib("user") User user) {
+    public PasteResponse getPaste(Exchange exchange, @Path("id") String id, @Attrib("user") User signedIn, @Attrib("authkey") AuthKey authKey) {
+        User user = AuthKey.pasteReader(signedIn, authKey);
         Paste paste = Repo.get(Paste.class).where("key", id).first();
 
         if (paste == null) {

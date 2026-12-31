@@ -29,6 +29,11 @@ public class LocalAuthController extends HttpController {
     @With({"local-auth-enabled"})
     public LocalAuthResponse login(Exchange exchange, @Body LocalLoginRequest request) {
         LocalAuth localAuth = Pastefy.getInstance().getLocalAuth();
+        // Longer usernames can't exist; refuse them before they're looked up or kept in the lockout counts
+        if (request.username != null && request.username.length() > LocalAuth.MAX_SIGN_IN_USERNAME_LENGTH) {
+            exchange.status(401);
+            return LocalAuthResponse.error("Invalid username or password");
+        }
         String username = LocalAuth.normalizeUsername(request.username);
         String ipKey = "ip:" + de.interaapps.pastefy.helper.net.ClientAddress.of(exchange);
         // Per account and client address: wrong passwords from someone else's address can't lock the account

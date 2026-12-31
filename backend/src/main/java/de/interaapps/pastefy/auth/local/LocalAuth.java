@@ -28,6 +28,8 @@ public class LocalAuth {
     public static final Duration RESET_CODE_TTL = Duration.ofMinutes(15);
     public static final int RESET_CODE_MAX_ATTEMPTS = 5;
     public static final String DEFAULT_ADMIN_USERNAME = "admin";
+    /** Sign-in requests with a longer username are refused unread (local usernames are at most 32 characters). */
+    public static final int MAX_SIGN_IN_USERNAME_LENGTH = 64;
     public static final String DEFAULT_ADMIN_PASSWORD_FILE = "admin-initial-password";
     private static final String PASSWORD_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
@@ -129,10 +131,10 @@ public class LocalAuth {
         user.passwordHash = PasswordHasher.hash(newPassword);
         user.save();
         deleteAdminPasswordFileIfAdmin(user);
-        // Ends every other way into the account: browser sessions, API keys and third-party access tokens. A stolen
-        // session could otherwise have made an API key that keeps working after the password is changed or reset.
+        // Signs out other browser sessions. API keys and access tokens are separate credentials and keep working.
         var query = Repo.get(AuthKey.class)
-                .where("userId", user.id);
+                .where("userId", user.id)
+                .where("type", AuthKey.Type.USER);
         if (keepAuthKeyId != null)
             query = query.where("id", "!=", keepAuthKeyId);
         query.delete();

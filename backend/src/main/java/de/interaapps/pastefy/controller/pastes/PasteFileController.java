@@ -209,7 +209,8 @@ public class PasteFileController extends HttpController {
 
     @Get("/{id}/file")
     @With({"auth-login-required-read", "awaiting-access-check", "blocked-check"})
-    public String download(Exchange exchange, @Path("id") String id, @Attrib("user") User user) {
+    public String download(Exchange exchange, @Path("id") String id, @Attrib("user") User signedIn, @Attrib("authkey") de.interaapps.pastefy.model.database.AuthKey authKey) {
+        User user = de.interaapps.pastefy.model.database.AuthKey.pasteReader(signedIn, authKey);
         Paste paste = Repo.get(Paste.class).where("key", id).first();
         if (paste == null || !paste.isFile())
             throw new NotFoundException();

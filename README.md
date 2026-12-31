@@ -73,8 +73,8 @@ See [CHANGELOG.md](CHANGELOG.md) for the full list. This fork is versioned **7.0
 - After any provider sign-in, the browser gets a single-use code that works for 60 seconds, not the session key, so the key never appears in the address bar, browser history or proxy logs.
 - Local passwords are hashed with **Argon2id** (m=19 MiB, t=2, p=1). There are no password strength rules yet: no minimum length and no character requirements. Any non-empty password of up to 256 characters is accepted (counted in UTF-16 code units, so an emoji counts as 2). This applies to registration, password reset, **Change password**, `admin set-password` and `PASTEFY_LOCAL_ADMIN_PASSWORD`. A `PASTEFY_LOCAL_ADMIN_PASSWORD` longer than that stops the admin account from being created, with an error in the log that doesn't show the value; one made only of spaces counts as unset.
 - After 10 failed logins for a username from one client address, or 20 failed logins of any kind from one client address, local login from that address is refused for 15 minutes. Wrong passwords from other addresses can't lock an account. One client address can register 10 accounts an hour and request 10 password resets an hour; one email address gets at most 3 reset emails an hour. Behind a reverse proxy, set `PASTEFY_TRUSTED_PROXIES` (see [Running behind a reverse proxy](#running-behind-a-reverse-proxy)), or every visitor shares the proxy's address and these limits.
-- Password reset codes are 8 random characters, expire after 15 minutes, are stored only as a SHA-256 hash, and stop working after 5 wrong guesses. Asking for a reset gives the same answer whether or not the email has an account. A successful reset signs the account out everywhere.
-- Changing the password signs out the account's other browser sessions and ends all of its API keys, so a stolen session can't leave behind a key that outlives the new password. Make new API keys afterwards.
+- Password reset codes are 8 random characters, expire after 15 minutes, are stored only as a SHA-256 hash, and stop working after 5 wrong guesses. Asking for a reset gives the same answer whether or not the email has an account. A successful reset signs out every browser session; API keys and access tokens keep working.
+- Changing the password signs out the account's other browser sessions. API keys and access tokens keep working.
 - Client IDs, secrets, SMTP credentials and the initial admin password come only from environment variables or `.env`, and are never written to the log. The repository contains no secrets.
 
 > `SERVER_NAME` must be the exact public origin of your instance, for example `https://paste.example.com` (scheme, host and port if not default, and no trailing slash). The redirect URIs below are built from it, and they must match the provider registration character for character.
@@ -205,6 +205,10 @@ For a request from one of those addresses, the client is the right-most address 
 
 `PASTEFY_PASTE_MAX_SIZE` (default `10MB`) is the largest text paste, counted in UTF-8 bytes, for the editor, the API and `curl -F` uploads. `0` means no limit, as before 7.0.0. Larger requests are refused with 413 before they're read into memory, and a JSON request without a `Content-Length` is refused with 411 (file uploads can still stream).
 
+### Slow connections
+
+A request's body is received in full before Pastefy starts handling it, so slow or stalled uploads don't tie up the server's worker threads. This covers bodies up to the largest request Pastefy accepts, and at most 64 MB. A request's headers have to arrive within 30 seconds, an idle kept-alive connection is closed after 60 seconds, and a connection that sends and receives nothing for 5 minutes is closed, even mid-request. If you set `PASTEFY_PASTE_MAX_SIZE=0` or an upload limit over 63 MB, larger bodies are still read while they're handled.
+
 ### Time zones
 
 Signed-in users pick a time zone in **Settings → Account** (also **Account settings** in the user menu). **Automatic** follows the device's zone, and signed-out visitors always see their device's zone. Every time in the web interface shows its zone after it, and the expiry picker shows times in that zone and names it. Analytics charts show hours in your zone and longer periods as UTC dates, because they're counted in UTC.
@@ -223,7 +227,7 @@ The sign-in dialog has **Remember me**, off by default. It applies to the passwo
 | Ended by the server | After `PASTEFY_SESSION_IDLE_MINUTES` without a request (default 480, which is 8 hours), or `PASTEFY_SESSION_MAX_HOURS` after sign-in (default 12) | `PASTEFY_REMEMBER_ME_DAYS` after sign-in (default 30) |
 
 - **Sign out** ends the session on the server, so a copied key stops working.
-- Changing or resetting a password ends all other sessions, remembered ones included, and all API keys.
+- Changing or resetting a password ends all other browser sessions, remembered ones included. API keys and access tokens keep working.
 - API keys aren't affected by the time limits.
 - A new account starts with a session that isn't remembered.
 - Sessions created before 7.0.0 had no end date. After the upgrade they are treated as remembered, and end 30 days after their first use.

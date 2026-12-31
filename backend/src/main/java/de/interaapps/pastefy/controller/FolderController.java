@@ -79,7 +79,9 @@ public class FolderController extends HttpController {
             throw new NotFoundException();
         }
 
-        return new FolderResponse(folder, true, !exchange.getQueryParameters().has("hide_children"), true, user != null && user.id.equals(folder.userId));
+        boolean owner = user != null && user.id.equals(folder.userId);
+        // Unlisted pastes are listed only to the folder's owner and admins; anyone else needs the paste's own link
+        return new FolderResponse(folder, true, !exchange.getQueryParameters().has("hide_children"), true, owner, owner || (user != null && user.isAdmin()));
     }
 
     // Counts for the delete confirmation: the owner's pastes that would be deleted, other people's pastes that would be

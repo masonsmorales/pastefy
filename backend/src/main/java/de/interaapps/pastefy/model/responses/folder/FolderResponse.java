@@ -16,6 +16,10 @@ public class FolderResponse {
     public String created = null;
 
     public FolderResponse(Folder folder, boolean fetchChildren, boolean fetchSubChildren, boolean fetchPastes, boolean showPrivate) {
+        this(folder, fetchChildren, fetchSubChildren, fetchPastes, showPrivate, true);
+    }
+
+    public FolderResponse(Folder folder, boolean fetchChildren, boolean fetchSubChildren, boolean fetchPastes, boolean showPrivate, boolean showUnlisted) {
         if (folder != null) {
             exists = true;
             name = folder.getName();
@@ -23,9 +27,9 @@ public class FolderResponse {
             userId = folder.getUserId();
             created = de.interaapps.pastefy.helper.time.TimeFormat.iso(folder.createdAt);
             if (fetchChildren) {
-                children = folder.getFolders().stream().map(child -> new FolderResponse(child, fetchSubChildren, fetchSubChildren, fetchPastes, showPrivate)).collect(Collectors.toList());
+                children = folder.getFolders().stream().map(child -> new FolderResponse(child, fetchSubChildren, fetchSubChildren, fetchPastes, showPrivate, showUnlisted)).collect(Collectors.toList());
                 if (fetchPastes)
-                    pastes = folder.getPastes(showPrivate).stream().map(p -> new PasteResponse(p, null, false, false)).collect(Collectors.toList());
+                    pastes = folder.getPastes(showPrivate, showUnlisted).stream().map(p -> new PasteResponse(p, null, false, false)).collect(Collectors.toList());
             }
         }
     }

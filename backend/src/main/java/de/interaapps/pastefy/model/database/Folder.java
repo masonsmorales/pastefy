@@ -63,9 +63,19 @@ public class Folder extends Model {
     }
 
     public List<Paste> getPastes(boolean showPrivatePastes) {
+        return getPastes(showPrivatePastes, true);
+    }
+
+    /**
+     * @param showUnlistedPastes false for visitors other than the folder's owner and admins: an Unlisted paste is
+     *                           only for people who have its link, so a folder doesn't list it to them
+     */
+    public List<Paste> getPastes(boolean showPrivatePastes, boolean showUnlistedPastes) {
         Query<Paste> query = Repo.get(Paste.class).where("folder", key).order("updated_at", true);
 
-        if (!showPrivatePastes)
+        if (!showUnlistedPastes)
+            query.where("visibility", Paste.Visibility.PUBLIC);
+        else if (!showPrivatePastes)
             query.where("visibility", "!=", Paste.Visibility.PRIVATE);
         else
             // An admin can file someone else's paste here; its private pastes stay hidden from the folder's owner
