@@ -577,7 +577,7 @@ public class Pastefy {
         httpRouter.middleware("awaiting-access-check", new AwaitingAccessMiddleware());
 
         httpRouter.middleware("auth-login-required-read", exchange -> {
-            if (loginRequiredForRead && (exchange.attrib("user") == null || !((User) exchange.attrib("user")).roleCheck()))
+            if (!canReadSignedIn(exchange))
                 throw new AuthenticationException();
             return null;
         });
@@ -616,6 +616,9 @@ public class Pastefy {
         httpRouter.middleware("public-pastes-endpoint", exchange -> {
             if (!publicPastesEnabled)
                 throw new FeatureDisabledException();
+            // With PASTEFY_LOGIN_REQUIRED, the public lists (Explore, tags, profiles) need sign-in like a paste does
+            if (!canReadSignedIn(exchange))
+                throw new AuthenticationException();
             return null;
         });
 
@@ -872,6 +875,13 @@ public class Pastefy {
 
     public boolean isLoginRequiredForCreate() {
         return loginRequiredForCreate;
+    }
+
+    /** False when PASTEFY_LOGIN_REQUIRED is on and the request has no signed-in user allowed in. */
+    public boolean canReadSignedIn(org.javawebstack.http.router.Exchange exchange) {
+        if (!loginRequiredForRead) return true;
+        User user = exchange.attrib("user");
+        return user != null && user.roleCheck();
     }
 
     public boolean isLoginRequiredForRead() {

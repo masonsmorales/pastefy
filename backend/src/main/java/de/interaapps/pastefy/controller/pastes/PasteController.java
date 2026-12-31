@@ -138,6 +138,7 @@ public class PasteController extends HttpController {
     }
 
     @Get
+    @With({"auth-login-required-read"})
     public List<PasteResponse> getPastes(Exchange exchange, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
         if (authKey != null)
             authKey.checkPermission("pastes:read");

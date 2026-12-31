@@ -82,7 +82,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - README setup guides for Google, Microsoft, the admin account, registration, SMTP, file uploads, time zones and sessions. `.env.example` and `docker-compose.yml` list the new settings, and `docker-compose.yml` mounts a volume for uploads.
 
 ### Removed
-- `PASTEFY_LOGIN_REQUIRED_READ`. Setting it no longer does anything. `PASTEFY_LOGIN_REQUIRED` still requires sign-in to open pastes.
+- `PASTEFY_LOGIN_REQUIRED_READ`. Setting it no longer does anything. `PASTEFY_LOGIN_REQUIRED` still requires sign-in to read pastes.
 
 ### Fixed
 - `HTTP_SERVER_MIN_THREADS`, `HTTP_SERVER_MIN_MAXTHREADS` and `HTTP_SERVER_MIN_MAXTHREADS_CPU_MULTIPLIER` had no effect: they were read before settings loaded, and the pool they sized wasn't the one requests ran on (requests used Undertow's own 8 threads per CPU). They now set how many threads handle requests, by default 4 per CPU with at least 8.
@@ -123,6 +123,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - An access token without the `pastes:read` scope could still read its owner's Private pastes, their raw text and files by ID. Such a token now reads like a signed-out visitor.
 - A public fork of an Unlisted or Private paste showed the original's ID, so anyone who saw the fork could open the original. The original is now shown only when it's Public, or to its owner and admins.
 - A local sign-in request with a huge username kept the whole username in memory for the lockout count, so one address could use about 200 MB every 15 minutes. Usernames over 64 characters are now refused without being looked up or counted (local usernames are at most 32 characters).
+- With `PASTEFY_LOGIN_REQUIRED=true`, signed-out visitors couldn't open a paste, but Explore's lists, tag and profile pages, `GET /api/v2/paste` and link previews (with `PASTEFY_META_TAGS=true`) still showed public pastes' text. These now need sign-in too, and the web app says "Login is required to view pastes" instead of an error name.
 - Password reset codes are stored only as SHA-256 hashes. They expire after 15 minutes and stop working after 5 wrong guesses. Reset requests don't reveal whether an email address has an account.
 - Password hashes are never included in API responses.
 - No secret (OAuth client secret, SMTP password or admin password) is written to the log. The generated admin password goes only to an owner-only file.

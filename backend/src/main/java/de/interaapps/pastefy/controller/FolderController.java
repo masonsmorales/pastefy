@@ -53,6 +53,7 @@ public class FolderController extends HttpController {
     }
 
     @Get
+    @With({"auth-login-required-read"})
     public List<FolderResponse> getFolders(Exchange exchange, @Attrib("user") User user, @Attrib("authkey") AuthKey authKey) {
         if (authKey != null)
             authKey.checkPermission("folders:read");
