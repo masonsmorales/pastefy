@@ -48,6 +48,8 @@ public class Paste extends Model {
     @Column
     public Timestamp updatedAt;
     protected String cachedContents = null;
+    /** The S3 copy this paste pointed to before its text was replaced, so the new copy can retire it (not saved). */
+    protected transient String replacedStorageReference = null;
     @Column
     private int id;
     @Column(size = 8)
@@ -167,6 +169,8 @@ public class Paste extends Model {
     }
 
     public void setContent(String content) {
+        if (storageType == StorageType.S3 && replacedStorageReference == null)
+            replacedStorageReference = this.content;
         this.content = content;
         updateContentMetadata(content);
         this.storageType = StorageType.DATABASE;
@@ -418,12 +422,18 @@ public class Paste extends Model {
                 file.delete();
             }
         }
-        if (indexedInElastic != null && indexedInElastic) {
-            Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(this));
+        // Always, not only when marked indexed: a failed reindex leaves the flag false while an old copy is still searchable
+        if (Pastefy.getInstance().isElasticsearchEnabled()) {
+            int pasteId = id;
+            Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(pasteId));
         }
 
         super.delete();
         PasteContentCache.deleteCachedContent(this);
+    }
+
+    public String getReplacedStorageReference() {
+        return replacedStorageReference;
     }
 
     public StorageType getStorageType() {

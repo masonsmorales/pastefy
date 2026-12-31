@@ -59,7 +59,6 @@ public class ElasticMigrator {
 
                 .properties("name", f -> f.text(c -> c.fields("keyword", f2 -> f2.keyword(k -> k))))
                 .properties("uniqueName", f -> f.text(c -> c.fields("keyword", f2 -> f2.keyword(k -> k))))
-                .properties("eMail", f -> f.text(c -> c.fields("keyword", f2 -> f2.keyword(k -> k))))
 
                 .properties("createdAt", f -> f.date(c -> c))
                 .properties("updatedAt", f -> f.date(c -> c))

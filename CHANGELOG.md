@@ -104,6 +104,8 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - The **Delete folder** confirmation dropped its warning about the pastes in the folder when the counts couldn't be loaded. It now still warns that the owner's pastes go with the folder. The delete button is shown only to the folder's owner and admins, who are the only ones the server lets delete it.
 - Each page change on the admin **Pastes**, **Users**, **Folders** and **Tags** lists sent the same request twice.
 - The admin **AI summary** button had no readable label, so screen readers read out its internal name.
+- With Elasticsearch, a failed index call still marked the paste as indexed, and deleting a paste removed it from the index only when it was marked indexed. After a failed reindex, search could keep showing an old copy, so a paste made Private, edited or deleted could still turn up. Failed index and delete calls are now retried every minute, and every search result is checked against the database first.
+- With optional S3 storage, a slow upload of an older long version could finish after a newer, shorter save and replace it. Each version now goes to its own object, and the paste only switches to an upload that's still current.
 - Paste, comment and folder times were off by the difference between the server's and the browser's time zones (for example 8 hours for a UTC server and a Pacific browser), because the API sent local times with no zone. An expiry picked in the editor was off by the same amount on a server not running in UTC.
 
 ### Security
@@ -124,6 +126,8 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - A public fork of an Unlisted or Private paste showed the original's ID, so anyone who saw the fork could open the original. The original is now shown only when it's Public, or to its owner and admins.
 - A local sign-in request with a huge username kept the whole username in memory for the lockout count, so one address could use about 200 MB every 15 minutes. Usernames over 64 characters are now refused without being looked up or counted (local usernames are at most 32 characters).
 - With `PASTEFY_LOGIN_REQUIRED=true`, signed-out visitors couldn't open a paste, but Explore's lists, tag and profile pages, `GET /api/v2/paste` and link previews (with `PASTEFY_META_TAGS=true`) still showed public pastes' text. These now need sign-in too, and the web app says "Login is required to view pastes" instead of an error name.
+- With Elasticsearch, list filters and sorts accepted any indexed field, so a signed-out visitor could work out a paste owner's email address one character at a time with range filters. Only the normal paste fields are accepted now (others get 400), and email addresses are no longer indexed.
+- The web app still accepted a session key in the address (`/auth?key=...`), though the server no longer sends one. A key there ends up in browser history, and a link carrying someone else's key signed the visitor in to that account. `/auth` now only takes the single-use sign-in code.
 - Password reset codes are stored only as SHA-256 hashes. They expire after 15 minutes and stop working after 5 wrong guesses. Reset requests don't reveal whether an email address has an account.
 - Password hashes are never included in API responses.
 - No secret (OAuth client secret, SMTP password or admin password) is written to the log. The generated admin password goes only to an owner-only file.

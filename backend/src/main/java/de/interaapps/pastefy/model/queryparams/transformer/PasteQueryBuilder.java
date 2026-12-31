@@ -112,11 +112,36 @@ public class PasteQueryBuilder extends ListQueryTransformer<Paste, PasteResponse
 
     @Override
     public List<PasteResponse> createElasticResponse(Exchange exchange, ListQueryParameters params, List<ElasticPaste> list) {
+        list = currentOnly(exchange, list);
         return list.stream().map(p -> {
             PasteResponse pasteResponse = new PasteResponse(p);
             if (((PasteQueryParameters) params).shortenContent)
                 pasteResponse.shortenContent();
             return pasteResponse;
+        }).collect(Collectors.toList());
+    }
+
+    /**
+     * Search copies can be out of date when a reindex failed. Each hit is checked against the database: a deleted,
+     * expired or since-edited paste (its visibility, owner or text may have changed) is left out, and is removed from
+     * or reindexed in Elasticsearch.
+     */
+    private List<ElasticPaste> currentOnly(Exchange exchange, List<ElasticPaste> hits) {
+        if (hits.isEmpty()) return hits;
+        java.util.Map<Integer, Paste> current = new java.util.HashMap<>();
+        Repo.get(Paste.class).query().whereIn("id", hits.stream().map(h -> h.id).toArray()).all()
+                .forEach(p -> current.put(p.getId(), p));
+        java.time.Instant now = java.time.Instant.now();
+        return hits.stream().filter(hit -> {
+            Paste paste = current.get(hit.id);
+            if (paste == null) {
+                de.interaapps.pastefy.Pastefy.getInstance().executeAsync(() -> ElasticPaste.delete(hit.id));
+                return false;
+            }
+            if (paste.expireAt != null && paste.expireAt.toInstant().isBefore(now)) return false;
+            if (java.util.Objects.equals(paste.getVersion(), hit.version)) return true;
+            de.interaapps.pastefy.Pastefy.getInstance().executeAsync(() -> ElasticPaste.store(paste));
+            return false;
         }).collect(Collectors.toList());
     }
 

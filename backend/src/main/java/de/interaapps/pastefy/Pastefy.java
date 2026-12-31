@@ -763,6 +763,11 @@ public class Pastefy {
                 } catch (Exception e) {
                     e.printStackTrace();
                 }
+                try {
+                    de.interaapps.pastefy.model.elastic.ElasticPaste.retryPending();
+                } catch (Exception e) {
+                    e.printStackTrace();
+                }
                 purgeStaleUploads();
             }
         }, 0, 1000 * 60);

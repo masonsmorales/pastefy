@@ -37,8 +37,10 @@ public class ListQueryParameters {
                 pageLimit = configLimit;
         }
 
-        if (exchange.query("sort") != null)
+        if (exchange.query("sort") != null) {
             sort = exchange.query("sort");
+            checkSort(sort);
+        }
 
         if (params.has("filters")) {
             filters = AbstractElement.fromJson(params.get("filters").string()).object();
@@ -47,6 +49,53 @@ public class ListQueryParameters {
             filters.forEach((key, value) -> filters.set(key, AbstractDataHelper.ifArrayConvertToArray(value)));
             filters = new AbstractObject().set("$and", filters);
         }
+        // Only the server's own filters (added after this) may use other fields
+        checkFilters(filters);
+    }
+
+    /**
+     * Fields a caller may filter or sort by. Anything else is refused: with Elasticsearch, a filter on any indexed
+     * field (an owner's email address, for one) could be used to work that field out one character at a time.
+     */
+    public static final java.util.Set<String> FILTER_FIELDS = java.util.Set.of(
+            "key", "title", "userId", "forkedFrom", "encrypted", "type", "visibility", "storageType", "folder",
+            "createdAt", "updatedAt", "expireAt");
+    public static final java.util.Set<String> SORT_FIELDS = java.util.Set.of(
+            "createdAt", "updatedAt", "expireAt", "title", "engagementScore", "starCount");
+    private static final java.util.Set<String> OPERATORS = java.util.Set.of(
+            "$eq", "$ne", "$null", "$notNull", "$gt", "$gte", "$lt", "$lte");
+
+    private static void checkSort(String sort) {
+        for (String field : sort.split(",")) {
+            String name = field.replace("+", "").trim();
+            if (!SORT_FIELDS.contains(name))
+                throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Can't sort by \"" + name + "\"");
+        }
+    }
+
+    private static void checkFilters(AbstractElement filters) {
+        if (filters == null || filters.isNull()) return;
+        if (filters.isArray()) {
+            filters.array().forEach(ListQueryParameters::checkFilters);
+            return;
+        }
+        if (!filters.isObject())
+            throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Invalid filters");
+        filters.object().forEach((key, value) -> {
+            if (key.equals("$and") || key.equals("$or")) {
+                checkFilters(AbstractDataHelper.ifArrayConvertToArray(value));
+                return;
+            }
+            if (!FILTER_FIELDS.contains(key))
+                throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Can't filter by \"" + key + "\"");
+            if (value.isObject())
+                value.object().keys().forEach(op -> {
+                    if (!OPERATORS.contains(op))
+                        throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Unknown filter operator \"" + op + "\"");
+                });
+            else if (value.isArray())
+                throw new de.interaapps.pastefy.exceptions.HTTPException(400, "Invalid filter for \"" + key + "\"");
+        });
     }
 
     public ListQueryParameters setFilter(String key, AbstractElement value) {

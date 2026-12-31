@@ -25,10 +25,9 @@ onMounted(async () => {
       failed.value = true
       return
     }
-  } else if (route.query.key) {
-    // Older links and other apps can still pass a key directly
-    currentUserStore.useApiKey(route.query.key as string, remember)
   }
+  // A session key in the address (/auth?key=) isn't accepted: it would end up in browser history and logs, and a
+  // link carrying someone else's key would sign the visitor in to that account
   await currentUserStore.fetchUser()
   router.replace({ name: 'home-page' })
 })
