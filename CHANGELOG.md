@@ -106,6 +106,7 @@ Entries before 7.0.0 are from upstream [interaapps/pastefy](https://github.com/i
 - The admin **AI summary** button had no readable label, so screen readers read out its internal name.
 - With Elasticsearch, a failed index call still marked the paste as indexed, and deleting a paste removed it from the index only when it was marked indexed. After a failed reindex, search could keep showing an old copy, so a paste made Private, edited or deleted could still turn up. Failed index and delete calls are now retried every minute, and every search result is checked against the database first.
 - With optional S3 storage, a slow upload of an older long version could finish after a newer, shorter save and replace it. Each version now goes to its own object, and the paste only switches to an upload that's still current.
+- Without Elasticsearch, tag pages listed every public paste under Trending and Public Pastes, because `filter_tags` was only applied to Elasticsearch queries. Lists now show only pastes with the tag (or any of several tags) in both cases.
 - Paste, comment and folder times were off by the difference between the server's and the browser's time zones (for example 8 hours for a UTC server and a Pacific browser), because the API sent local times with no zone. An expiry picked in the editor was off by the same amount on a server not running in UTC.
 
 ### Security

@@ -42,9 +42,9 @@ public class PasteQueryBuilder extends ListQueryTransformer<Paste, PasteResponse
                     .limit(params.pageLimit)
                     .offset(params.pageLimit * (params.page - 1))
                     .order("score", !asc)
-                    .whereExists(Paste.class, q -> q
+                    .whereExists(Paste.class, q -> withTags(params, q
                             .where(Paste.class, "id", "=", PublicPasteEngagement.class, "pasteId")
-                    );
+                    ));
 
             if (params.filters.has("createdAt")) {
                 publicPasteEngagements.where("createdAt", ">", params
@@ -59,6 +59,25 @@ public class PasteQueryBuilder extends ListQueryTransformer<Paste, PasteResponse
             return;
         }
         super.applyORMOrder(params, query, field, asc);
+    }
+
+    /**
+     * filter_tags without Elasticsearch: only pastes with one of the tags, as the Elasticsearch query does. Upstream
+     * read filter_tags but applied it only to Elasticsearch, so tag pages listed every public paste.
+     */
+    @Override
+    public Query<Paste> buildORMQuery(ListQueryParameters params) {
+        return withTags(params, super.buildORMQuery(params));
+    }
+
+    private static Query<Paste> withTags(ListQueryParameters params, Query<Paste> query) {
+        String[] tags = params instanceof PasteQueryParameters ? ((PasteQueryParameters) params).filterTags : null;
+        if (tags == null) return query;
+        List<String> wanted = Arrays.stream(tags).map(String::trim).filter(t -> !t.isEmpty()).collect(Collectors.toList());
+        if (wanted.isEmpty()) return query;
+        return query.whereExists(de.interaapps.pastefy.model.database.PasteTag.class, t -> t
+                .where(de.interaapps.pastefy.model.database.PasteTag.class, "paste", "=", Paste.class, "key")
+                .whereIn("tag", wanted.toArray()));
     }
 
     @Override
