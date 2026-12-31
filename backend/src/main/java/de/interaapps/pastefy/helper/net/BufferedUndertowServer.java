@@ -20,10 +20,6 @@ import org.xnio.Options;
 import java.io.IOException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.SynchronousQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.function.LongSupplier;
 
 /**
@@ -48,7 +44,6 @@ public class BufferedUndertowServer implements IHTTPSocketServer {
     private LongSupplier bodyLimit = () -> MAX_BUFFERED_BYTES;
     private Undertow server;
     private IHTTPSocketHandler handler;
-    private ExecutorService executorService;
     private final Map<Integer, HttpHandler> buffering = new ConcurrentHashMap<>();
 
     /** The largest body the server accepts (or -1 for no limit); bodies up to it are read before dispatch. */
@@ -73,10 +68,12 @@ public class BufferedUndertowServer implements IHTTPSocketServer {
 
     @Override
     public void start() throws IOException {
-        executorService = new ThreadPoolExecutor(1, maxThreads, 60, TimeUnit.SECONDS, new SynchronousQueue<>());
         HttpHandler blocking = new BlockingHandler(this::handle);
         server = Undertow.builder()
                 .addHttpListener(port, "0.0.0.0")
+                // Requests run on Undertow's worker threads. The library set its own pool as the dispatch executor
+                // only after the request had already been dispatched, so HTTP_SERVER_MIN_* never limited them.
+                .setWorkerThreads(maxThreads)
                 .setServerOption(Options.KEEP_ALIVE, true)
                 .setServerOption(UndertowOptions.IDLE_TIMEOUT, IDLE_TIMEOUT_MS)
                 .setServerOption(UndertowOptions.REQUEST_PARSE_TIMEOUT, REQUEST_PARSE_TIMEOUT_MS)
@@ -128,7 +125,6 @@ public class BufferedUndertowServer implements IHTTPSocketServer {
     }
 
     private void handle(HttpServerExchange exchange) throws Exception {
-        exchange.setDispatchExecutor(executorService);
         if (exchange.getRequestHeaders().contains("sec-websocket-key")) {
             exchange.upgradeChannel((connection, ex) -> handler.handle(new UndertowHTTPSocket(ex,
                     new StreamSourceInputStream(connection.getSourceChannel()),
@@ -144,7 +140,6 @@ public class BufferedUndertowServer implements IHTTPSocketServer {
 
     @Override
     public void stop() {
-        executorService.shutdown();
         server.stop();
     }
 
